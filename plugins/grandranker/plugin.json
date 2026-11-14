@@ -1,0 +1,16 @@
+{
+  "name": "GrandRanker feed importer",
+  "version": "1.0.0",
+  "description": "Brings the articles of a GrandRanker feed (RSS) in as posts on its own, every hour or day: their text, featured image and structured data (printed in the page's head). Articles already brought in are skipped, or updated when they change.",
+  "author": "DotCFPress",
+  "admin": { "file": "admin.cfm" },
+  "settings": [
+    { "id": "feedUrl", "label": "Feed address", "type": "text", "default": "", "help": "Your GrandRanker feed URL (it usually ends in .xml)." },
+    { "id": "postStatus", "label": "New articles are", "type": "select", "default": "published", "options": [{ "value": "published", "label": "Published" }, { "value": "draft", "label": "Drafts, to review first" }] },
+    { "id": "category", "label": "Category (its slug)", "type": "text", "default": "", "help": "Empty: no category." },
+    { "id": "frequency", "label": "Look for new articles", "type": "select", "default": "hourly", "options": [{ "value": "hourly", "label": "Every hour" }, { "value": "twicedaily", "label": "Twice a day" }, { "value": "daily", "label": "Once a day" }] },
+    { "id": "featuredImage", "label": "Bring in the featured image", "type": "bool", "default": true },
+    { "id": "updateExisting", "label": "Update articles brought in before when the feed changes them", "type": "bool", "default": false },
+    { "id": "schema", "label": "Print the articles' structured data (schema.org)", "type": "bool", "default": true }
+  ]
+}

@@ -1,0 +1,13 @@
+{
+  "name": "Lead webhook",
+  "version": "1.0.0",
+  "description": "An address other services post leads to (Google Ads lead forms, Facebook, landing page tools): each lead is mailed as a readable table and kept with the entries of a form, so none is lost when mail fails.",
+  "author": "DotCFPress",
+  "settings": [
+    { "id": "path", "label": "Address", "type": "text", "default": "", "help": "The path the service posts to, for example /leads-4c6946fd.php (keep the old address when moving a site). Make it hard to guess." },
+    { "id": "recipient", "label": "Mail leads to", "type": "text", "default": "", "help": "One or more addresses, separated by commas." },
+    { "id": "subject", "label": "Subject", "type": "text", "default": "New lead" },
+    { "id": "key", "label": "Key", "type": "text", "default": "", "help": "When set, only posts carrying it are accepted (Google Ads sends it as google_key; others as ?key=). Empty: any post is accepted." },
+    { "id": "form", "label": "Keep leads with the entries of the form", "type": "text", "default": "leads", "help": "A form's slug; it is made (without fields) when there is none. Empty: leads are only mailed." }
+  ]
+}

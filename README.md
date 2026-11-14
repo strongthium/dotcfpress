@@ -1,0 +1,217 @@
+<p align="center">
+  <a href="https://strongthium.com" title="Strongthium Labs"><img src="https://raw.githubusercontent.com/strongthium/.github/main/profile/banner-2200x440.png" alt="Strongthium Labs: Take back control of your internet."></a>
+</p>
+
+# DotCFPress
+
+[![License: GPL v2](https://img.shields.io/badge/license-GPL--2.0-blue)](LICENSE)
+
+DotCFPress is a CMS (content management system) for websites and blogs, written in CFML. It runs on the DotCF server
+and works much like WordPress, with pages, posts, themes, plugins, menus and a drag-and-drop page builder. Search
+engine optimization, WebP images, forms and spam protection are built in, so none of them needs a plugin. An AI
+writer can use your own Anthropic, OpenAI or compatible model. It can also import a whole WordPress site.
+
+It keeps everything in the site's database (SQLite, or MySQL and MariaDB). Public pages set no cookies, and nothing is sent anywhere unless you connect an AI model.
+
+![The front page, Showroom theme](docs/front.png)
+
+The pictures are of made-up sample data. ACME Co. is a fictional renovation company in Anytown, and the photos are
+drawings.
+
+## A tour
+
+### The site
+
+![A project](docs/project.png)
+
+A portfolio project in the Showroom theme. The breadcrumbs come from its category, the details bar comes from the project's own fields, and a "Like this project?" box ends the page. Projects also have a photo gallery, a before and after slider, and links to the previous and next projects.
+
+![A blog post](docs/post.png)
+
+A post, with its category, date and reading time. Every page carries:
+- its title and description;
+- an Open Graph and X card;
+- schema.org structured data (BlogPosting, BreadcrumbList, WebSite with its search, Organization, FAQPage);
+- a canonical address.
+
+All of it comes from the post itself, with no SEO plugin.
+
+### The dashboard
+
+![The dashboard](docs/dashboard.png)
+
+The counts, then the published pages that need work, worst first. A page is listed when its SEO score is under your target or its reading grade is above your site's. The SEO score is the editor's own checklist, kept with each post. **Improve** opens the page in the editor.
+
+### Writing
+
+![The classic editor](docs/editor.png)
+
+The classic editor: headings, lists, links, images and shortcodes, with the reading measures beside the text. These are word count, reading time, and reading level and grade.
+
+![The page builder](docs/builder.png)
+
+The page builder lays a page out as sections of columns of elements. Elements are dragged in, moved and duplicated, and text is edited where it is. Clicking an element opens its settings in the sidebar, as the Feature element here shows. There are more than 30 elements, for example:
+- headings, text and images;
+- buttons, cards, calls to action and statistics;
+- sliders, tabs, accordions, pricing tables and team members;
+- maps and forms;
+- the latest posts, portfolio grids with filters, and testimonials.
+
+The layout is saved with the page and written out as plain HTML. Pages written in either editor can be switched to the other.
+
+### The rest of the administration
+
+![Menus](docs/menus.png)
+
+Menus are built by dragging. Drag an item under another to make a drop-down. The theme says which menus it has: here, the main menu and three footer columns.
+
+![Media](docs/media.png)
+
+Uploaded images become WebP in every width the pages need, with a fallback, and their camera data is removed. Pages get `<picture>` with `srcset` and the image's alt text. With an AI model connected, **Image SEO** looks at each image. It fills in what's missing (alt text, title, caption, description and tags) and can write the same into the files as XMP.
+
+![Themes](docs/appearance.png)
+
+Themes are switched and set up in Appearance. A theme can have its own settings: here the Showroom theme's business details, photo headers, mega menu and contact band.
+
+## What's built in
+
+| | |
+|---|---|
+| **Content** | Posts, pages, portfolio projects and testimonials, plus categories, tags and portfolio categories. Plugins and themes can add their own content types. Drafts and scheduled posts. When an address changes, the old one redirects to the new, and you can add redirects of your own |
+| **SEO** | Titles and descriptions, a focus keyword with an SEO score, and Open Graph and X cards. Schema.org data, breadcrumbs, canonical addresses and `noindex` where it belongs. `sitemap.xml` split by type, `robots.txt` (with a switch that blocks AI crawlers), `llms.txt`, and an RSS feed |
+| **Images** | WebP in five widths plus a fallback, and `<picture>` with `srcset` and `sizes` |
+| **Forms** | A form designer, stored entries, mail to you and a confirmation to the sender, and a honeypot and time check against spam. A `[form]` shortcode or page-builder element places a form |
+| **Reading** | Words, reading time, and reading level and grade for every post, measured when it's saved |
+| **AI** (optional) | One connection in Settings: Anthropic (Claude), OpenAI or any OpenAI-compatible server. It powers the AI writer (a draft post from a topic, web pages you point it at and your notes), the reading analysis of a post, and Image SEO |
+| **People** | Admins, editors and authors. Sign-in is by user name, with two-step sign-in (an authenticator app) and recovery codes |
+| **Shortcodes** | `[button]`, `[gallery]`, `[image]`, `[youtube]`, `[toc]`, `[posts]`, `[portfolio]`, `[testimonials]`, `[blog]`, `[form]`, plus a theme's and plugins' own |
+| **Moving from WordPress** | An import from a database dump (`.sql`) and the `wp-content` folder. It brings in images, categories and tags, posts and pages, and portfolio projects and testimonials. WPBakery layouts become page-builder layouts, and it also brings Slider Revolution sliders, Contact Form 7 forms, the menu, Yoast titles and descriptions, and the old addresses as redirects. It can run again: what it brought in before is updated, not doubled |
+
+### Themes
+
+| Theme | |
+|---|---|
+| **Aurora** | The default: clean, fast and readable, light and dark |
+| **Classic** | Image-led, for designers, builders and studios: light uppercase headings, gold accents, project grids, split project pages and a full-screen menu |
+| **Showroom** | For a business with a showroom and a portfolio. It has a dark gold header with a Services mega menu, photo headers for service and town pages, project pages with a photo viewer and a before and after slider, and a contact band |
+
+### Plugins
+
+| Plugin | |
+|---|---|
+| **Reading progress and callouts** | A reading bar on posts and a `[callout]` shortcode. It is also the example plugin to start from: an action, a filter, a shortcode and settings |
+| **Markdown for AI agents** | Pages answer in Markdown when a client asks for `text/markdown` |
+| **Lead webhook** | An address that lead forms (Google Ads, Facebook, landing page tools) post to. Each lead is mailed and kept with a form's entries |
+| **GrandRanker feed importer** | Brings a GrandRanker RSS feed's articles in as posts, every hour or day |
+
+## Using it
+
+DotCFPress is a folder of CFML. Make it a site in DotCF:
+
+1. Put this repository's files in a folder, and add a site for it in the DotCF administrator (**Sites**).
+2. Give the site a database under **Sites**, the site, **Databases**, and make it the site's default database. SQLite needs only a file name. MySQL and MariaDB need the host, database, user and password.
+3. Under **URL rewrite**, add the **Front controller** preset: anything that isn't a file or a folder goes to `/index.cfm`.
+4. Under **Security**, **Writable**, add `uploads`. The rest of the site stays read-only.
+5. Optional: limit `/dp-admin/` to your own addresses with an IP-restricted folder, and set up **Mail** so forms can send.
+6. Open `/dp-admin/` and choose a user name and password. Everything else waits for **Settings**: the site's name, your email, and two-step sign-in.
+
+Setup creates a post, an About page, a Contact page with a form, and a menu, so there is something to look at.
+
+### Writing themes and plugins
+
+A theme is a folder in `themes/`:
+- `theme.json` for its name, menus, page templates and settings;
+- templates (`index.cfm`, `single.cfm`, `page.cfm` and the rest, in a template hierarchy like WordPress's);
+- an optional `Theme.cfc` for its hooks and shortcodes.
+
+A plugin is a folder in `plugins/` with `plugin.json` and `Plugin.cfc`. Plugins use actions, filters and shortcodes, much as in WordPress.
+
+[`instructions.md`](instructions.md) is the full guide, written for porting a WordPress theme or plugin. It covers what not to port because it's built in, the files, the template API, the hooks, the data, and converting PHP to CFML.
+
+| Folder | What's in it |
+|---|---|
+| [`core`](core) | DotCFPress itself: content, the router, SEO, media, forms, the page builder, themes, plugins, users, AI, the WordPress import |
+| [`dp-admin`](dp-admin) | the administration |
+| [`themes`](themes) | Aurora, Classic and Showroom |
+| [`plugins`](plugins) | the four plugins |
+| [`index.cfm`](index.cfm), [`Application.cfc`](Application.cfc) | every public page goes through `index.cfm`. Only the administration has sessions |
+| `uploads` | what the site uploads (kept out of the repository) |
+
+## Your data
+
+Everything is in the site's own database and its `uploads` folder. Public pages set no cookies. Sessions exist only under `/dp-admin/`.
+
+DotCFPress sends nothing anywhere by itself. The exceptions are the ones you set up:
+- the AI model you connect, which is sent what you ask it to work on;
+- mail, through the site's DotCF mail settings;
+- a plugin you turn on that fetches a feed.
+
+## More from Strongthium
+
+Strongthium Labs also makes software for running your own servers and Windows PCs, and for talking to your customers, at [strongthium.com](https://strongthium.com):
+
+<table>
+  <tr>
+    <td width="64" align="center" valign="top">
+      <a href="https://strongthium.com/linux-server-firewall"><picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/strongthium/.github/main/profile/icons/dark/guard.svg"><img src="https://raw.githubusercontent.com/strongthium/.github/main/profile/icons/light/guard.svg" width="48" height="48" alt="Strongthium Guard icon"></picture></a>
+    </td>
+    <td valign="top">
+      <a href="https://strongthium.com/linux-server-firewall"><b>Strongthium Guard</b></a><br>
+      <sub><b>Linux server firewall.</b> Locks down your Linux servers, reads their logs and shuts out whoever attacks them, within seconds.</sub>
+    </td>
+    <td width="64" align="center" valign="top">
+      <a href="https://strongthium.com/self-hosted-mail-server"><picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/strongthium/.github/main/profile/icons/dark/mail.svg"><img src="https://raw.githubusercontent.com/strongthium/.github/main/profile/icons/light/mail.svg" width="48" height="48" alt="Strongthium Mail icon"></picture></a>
+    </td>
+    <td valign="top">
+      <a href="https://strongthium.com/self-hosted-mail-server"><b>Strongthium Mail</b></a><br>
+      <sub><b>Self-hosted mail server for Linux and Windows.</b> Receives, checks and sends your mail, and tells you exactly why it refused what it refused.</sub>
+    </td>
+  </tr>
+  <tr>
+    <td width="64" align="center" valign="top">
+      <a href="https://strongthium.com/self-hosted-live-chat"><picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/strongthium/.github/main/profile/icons/dark/chat.svg"><img src="https://raw.githubusercontent.com/strongthium/.github/main/profile/icons/light/chat.svg" width="48" height="48" alt="Strongthium Chat icon"></picture></a>
+    </td>
+    <td valign="top">
+      <a href="https://strongthium.com/self-hosted-live-chat"><b>Strongthium Chat</b></a><br>
+      <sub><b>Self-hosted live chat for Linux and Windows.</b> A chat on your websites and text messages in one inbox, answered from Windows or a browser.</sub>
+    </td>
+    <td width="64" align="center" valign="top">
+      <a href="https://strongthium.com/windows-ssh-client"><picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/strongthium/.github/main/profile/icons/dark/remote.svg"><img src="https://raw.githubusercontent.com/strongthium/.github/main/profile/icons/light/remote.svg" width="48" height="48" alt="Strongthium Remote icon"></picture></a>
+    </td>
+    <td valign="top">
+      <a href="https://strongthium.com/windows-ssh-client"><b>Strongthium Remote</b></a><br>
+      <sub><b>Windows SSH client.</b> SSH terminal, file manager, editor, server task manager, database client and remote desktop in tabs, in one program.</sub>
+    </td>
+  </tr>
+  <tr>
+    <td width="64" align="center" valign="top">
+      <a href="https://strongthium.com/twilio-sms-desktop-app"><picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/strongthium/.github/main/profile/icons/dark/sms.svg"><img src="https://raw.githubusercontent.com/strongthium/.github/main/profile/icons/light/sms.svg" width="48" height="48" alt="Strongthium SMS icon"></picture></a>
+    </td>
+    <td valign="top">
+      <a href="https://strongthium.com/twilio-sms-desktop-app"><b>Strongthium SMS</b></a><br>
+      <sub><b>Twilio text messages for Windows.</b> Sends and receives your own Twilio account's texts from Windows, and blocks senders by number or by country.</sub>
+    </td>
+    <td width="64" align="center" valign="top">
+      <a href="https://strongthium.com/windows-registry-editor"><picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/strongthium/.github/main/profile/icons/dark/registry.svg"><img src="https://raw.githubusercontent.com/strongthium/.github/main/profile/icons/light/registry.svg" width="48" height="48" alt="Strongthium Registry icon"></picture></a>
+    </td>
+    <td valign="top">
+      <a href="https://strongthium.com/windows-registry-editor"><b>Strongthium Registry</b></a><br>
+      <sub><b>Windows registry editor.</b> Shows what each key and value means, finds any key in seconds, and backs up every change before it's made.</sub>
+    </td>
+  </tr>
+  <tr>
+    <td width="64" align="center" valign="top">
+      <a href="https://strongthium.com/video-conferencing-dial-up-modem"><picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/strongthium/.github/main/profile/icons/dark/convey.svg"><img src="https://raw.githubusercontent.com/strongthium/.github/main/profile/icons/light/convey.svg" width="48" height="48" alt="Strongthium Convey icon"></picture></a>
+    </td>
+    <td valign="top">
+      <a href="https://strongthium.com/video-conferencing-dial-up-modem"><b>Strongthium Convey</b></a><br>
+      <sub><b>Video conferencing for Windows.</b> Video, sound and text chat between Windows PCs, over the Internet, a dial-up modem or a cable.</sub>
+    </td>
+    <td></td>
+    <td></td>
+  </tr>
+</table>
+
+## License
+
+GNU General Public License, version 2, see [LICENSE](LICENSE). The same license as WordPress, whose ideas DotCFPress follows.

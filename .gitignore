@@ -1,0 +1,15 @@
+# What a running site uploads stays out of the source.
+uploads/*
+!uploads/.gitkeep
+
+# Working files.
+out/
+
+# Databases, dumps and logs never belong in the source, wherever they land.
+*.sql
+*.sql.gz
+*.db
+*.db-wal
+*.db-shm
+*.sqlite
+*.log

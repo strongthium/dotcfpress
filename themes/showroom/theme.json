@@ -1,0 +1,59 @@
+{
+  "name": "Showroom",
+  "version": "1.0.0",
+  "description": "For businesses with a showroom and a portfolio (renovators, builders, designers): a dark gold header with a Services mega menu, photo headers for service and town pages, project profiles with a photo viewer and before and after slider, maroon section headings with a gold ornament, and a dark contact band with the showroom details.",
+  "author": "DotCFPress",
+  "menus": {
+    "primary": "Main menu",
+    "footer": "Footer: services column",
+    "company": "Footer: company column",
+    "legal": "Footer: bottom links (privacy, accessibility)"
+  },
+  "templates": [
+    { "file": "page-hero.cfm", "label": "Service or town page (photo header with the title, then the layout)" },
+    { "file": "page-full.cfm", "label": "Full width (title band, then the layout across the page)" },
+    { "file": "page-portfolio.cfm", "label": "Portfolio (every project, with category filters)" },
+    { "file": "page-blog.cfm", "label": "Blog (articles and projects, newest first; testimonials kept out)" },
+    { "file": "page-testimonials.cfm", "label": "Testimonials (every client review)" },
+    { "file": "page-canvas.cfm", "label": "Canvas (only the layout: no title band, no contact band)" }
+  ],
+  "settings": [
+    { "id": "phone", "group": "Business details", "label": "Phone number", "type": "text", "default": "555-010-0100", "help": "Shown in the top bar, the menu panel, the contact band and on every project, as a link that dials it." },
+    { "id": "email", "group": "Business details", "label": "Email address", "type": "text", "default": "" },
+    { "id": "address", "group": "Business details", "label": "Showroom address", "type": "textarea", "default": "123 Main Street, Suite 100\nAnytown, ST 00000" },
+    { "id": "hours", "group": "Business details", "label": "Showroom hours", "type": "textarea", "default": "Monday to Friday: 10 am to 6 pm\nSaturday: 10 am to 4 pm\nSunday: closed", "help": "One line per row." },
+    { "id": "mapUrl", "group": "Business details", "label": "Directions link", "type": "text", "default": "", "help": "Google Maps (or other) address that opens directions to the showroom." },
+    { "id": "areas", "group": "Business details", "label": "Areas served", "type": "textarea", "default": "Anytown, Springfield, Riverside, Lakeview", "help": "Comma-separated. Shown in the top bar and the footer." },
+
+    { "id": "homeEyebrow", "group": "Photo headers", "label": "Front page: label above the title", "type": "text", "default": "Custom Kitchen & Bathroom Renovations by ACME Co." },
+    { "id": "homeLinks", "group": "Photo headers", "label": "Front page: service links under the title", "type": "textarea", "default": "", "help": "One per line: Label | /address/" },
+    { "id": "heroEyebrow", "group": "Photo headers", "label": "Service and town pages: label above the title", "type": "text", "default": "Serving Anytown and the Region Since 1999" },
+    { "id": "heroButton", "group": "Photo headers", "label": "Button text", "type": "text", "default": "Book a Free Design Consultation" },
+    { "id": "heroButtonUrl", "group": "Photo headers", "label": "Button link", "type": "text", "default": "/contact/" },
+    { "id": "showroomText", "group": "Photo headers", "label": "Band under the photo: text", "type": "text", "default": "Visit the ACME Co. showroom in Anytown", "help": "The maroon band under every photo header. Empty: no band." },
+    { "id": "showroomLink", "group": "Photo headers", "label": "Band under the photo: link text", "type": "text", "default": "Get Directions", "help": "Opens the directions link (Business details)." },
+
+    { "id": "megaItem", "group": "Main menu", "label": "Menu item shown as a mega menu", "type": "text", "default": "Services", "help": "The label of a top level item of the main menu. Its sub items show as picture cards (each page's featured image and summary)." },
+    { "id": "megaEyebrow", "group": "Main menu", "label": "Mega menu panel: label", "type": "text", "default": "Free consultation" },
+    { "id": "megaText", "group": "Main menu", "label": "Mega menu panel: text", "type": "textarea", "default": "Not sure where to start? We measure your space, talk through your budget and sketch options with you." },
+    { "id": "megaButton", "group": "Main menu", "label": "Mega menu panel: button", "type": "text", "default": "Book a Consultation" },
+
+    { "id": "band", "group": "Contact band", "label": "Show the contact band above the footer", "type": "bool", "default": true, "help": "Pages whose layout ends with their own contact band, and Canvas pages, don't show it twice." },
+    { "id": "bandEyebrow", "group": "Contact band", "label": "Label", "type": "text", "default": "Start your project" },
+    { "id": "bandTitle", "group": "Contact band", "label": "Title", "type": "text", "default": "Let's design your kitchen" },
+    { "id": "bandText", "group": "Contact band", "label": "Text", "type": "textarea", "default": "Book a free in home design consultation, or visit our Anytown showroom and meet the team." },
+    { "id": "bandButton", "group": "Contact band", "label": "Button text", "type": "text", "default": "Book a Free Consultation" },
+    { "id": "bandUrl", "group": "Contact band", "label": "Button link", "type": "text", "default": "/contact/" },
+
+    { "id": "portfolioPage", "group": "Projects, testimonials and blog", "label": "Portfolio page", "type": "page", "default": 0, "help": "Where \"Portfolio\" in breadcrumbs and \"All projects\" links go. None: /portfolio-item/." },
+    { "id": "testimonialsPage", "group": "Projects, testimonials and blog", "label": "Testimonials page", "type": "page", "default": 0 },
+    { "id": "blogPage", "group": "Projects, testimonials and blog", "label": "Blog page", "type": "page", "default": 0 },
+    { "id": "feedbackCategory", "group": "Projects, testimonials and blog", "label": "Post category holding client reviews", "type": "text", "default": "feedback", "help": "Its slug. Posts in it show as reviews, belong to the Testimonials page and stay out of the blog." },
+    { "id": "blogProjects", "group": "Projects, testimonials and blog", "label": "Show projects in the blog", "type": "bool", "default": true, "help": "Projects appear among the articles, marked \"Project\"." },
+    { "id": "blogPerPage", "group": "Projects, testimonials and blog", "label": "Items per blog page", "type": "number", "default": 12 },
+
+    { "id": "footerAbout", "group": "Footer", "label": "About text", "type": "textarea", "default": "" },
+    { "id": "footerPage", "group": "Footer", "label": "Badges from a page", "type": "page", "default": 0, "help": "A page laid out with the page builder (association logos, review badges), shown in a row above the footer's bottom line." },
+    { "id": "footerText", "group": "Footer", "label": "Copyright line", "type": "text", "default": "", "help": "Empty: © the year and the site's name." }
+  ]
+}

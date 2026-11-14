@@ -1,0 +1,23 @@
+{
+  "name": "Aurora",
+  "version": "1.0.0",
+  "description": "The default DotCFPress theme: clean, fast, readable, light and dark.",
+  "author": "DotCFPress",
+  "menus": {
+    "primary": "Main menu",
+    "footer": "Footer menu"
+  },
+  "templates": [
+    { "file": "page-full.cfm", "label": "Full width" },
+    { "file": "page-landing.cfm", "label": "Landing (no title)" }
+  ],
+  "settings": [
+    { "id": "accentColor", "label": "Accent colour", "type": "color", "default": "#3b5bdb" },
+    { "id": "showReadingTime", "label": "Show reading time and level", "type": "bool", "default": true },
+    { "id": "showShare", "label": "Show share links on posts", "type": "bool", "default": true },
+    { "id": "showAuthorBox", "label": "Show the author under posts", "type": "bool", "default": true },
+    { "id": "showRelated", "label": "Show related posts", "type": "bool", "default": true },
+    { "id": "heroText", "label": "Text under the site title on the home page", "type": "text", "default": "" },
+    { "id": "footerText", "label": "Footer text", "type": "text", "default": "" }
+  ]
+}

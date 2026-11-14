@@ -1,0 +1,11 @@
+{
+  "name": "Reading progress and callouts",
+  "version": "1.0.0",
+  "description": "A thin bar at the top of posts showing how far the reader is, and a [callout] shortcode for tips, notes and warnings. An example of a DotCFPress plugin: an action, a filter, a shortcode and settings.",
+  "author": "DotCFPress",
+  "settings": [
+    { "id": "barColor", "label": "Bar colour (empty: the theme's accent)", "type": "color", "default": "" },
+    { "id": "pages", "label": "Show the bar on pages too", "type": "bool", "default": false },
+    { "id": "updatedNote", "label": "Show \"Updated on\" above posts edited after publishing", "type": "bool", "default": true }
+  ]
+}

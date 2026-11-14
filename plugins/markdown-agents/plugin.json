@@ -1,0 +1,9 @@
+{
+  "name": "Markdown for AI agents",
+  "version": "1.0.0",
+  "description": "Pages, posts and projects answer in Markdown when a client asks for it (Accept: text/markdown): just the title and the text, without the theme around them. AI agents and search tools read it more easily; visitors' browsers never see it.",
+  "author": "DotCFPress",
+  "settings": [
+    { "id": "listings", "label": "Answer in Markdown for the homepage, categories and other listings too", "type": "bool", "default": false }
+  ]
+}

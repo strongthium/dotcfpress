@@ -1,0 +1,75 @@
+{
+  "name": "Classic",
+  "version": "1.0.0",
+  "description": "An elegant, image-led theme for designers, builders, renovators and studios: light uppercase headings, warm gold accents, project grids, split project pages and a fullscreen menu.",
+  "author": "DotCFPress",
+  "menus": {
+    "primary": "Main menu",
+    "footer": "Footer menu"
+  },
+  "layouts": {
+    "portfolio": [
+      { "value": "small-slider", "label": "Small slider" }, { "value": "small-images", "label": "Small images" },
+      { "value": "big-slider", "label": "Big slider" }, { "value": "big-images", "label": "Big images" },
+      { "value": "gallery", "label": "Gallery" }, { "value": "split", "label": "Split" },
+      { "value": "fullscreen", "label": "Fullscreen slider" }, { "value": "custom", "label": "Custom (page builder only)" }
+    ]
+  },
+  "templates": [
+    { "file": "page-full.cfm", "label": "Full width" },
+    { "file": "page-canvas.cfm", "label": "Page builder canvas (no title area: the layout is the whole page)" },
+    { "file": "page-landing.cfm", "label": "Landing (no title area; the header sits over the first section)" },
+    { "file": "page-split.cfm", "label": "Split (title and text beside the featured image)" }
+  ],
+  "settings": [
+    { "id": "accentColor", "group": "Colours and type", "label": "Accent colour", "type": "color", "default": "#d6ab60", "help": "Buttons, the top bar, the call to action and highlights. Text on it stays dark so it is readable." },
+    { "id": "titleColor", "group": "Colours and type", "label": "Title colour", "type": "color", "default": "#800000", "help": "Main headings of pages and sections." },
+    { "id": "contentWidth", "group": "Colours and type", "label": "Content width", "type": "select", "default": "75rem", "help": "How wide sections, project grids and listings may grow on large screens. Running text stays at a readable width.", "options": [{ "value": "75rem", "label": "Standard (1200px)" }, { "value": "87.5rem", "label": "Wide (1400px)" }, { "value": "100rem", "label": "Extra wide (1600px)" }] },
+    { "id": "fonts", "group": "Colours and type", "label": "Fonts", "type": "select", "default": "google", "options": [{ "value": "google", "label": "Open Sans (and Roboto, for content that asks for it) from Google Fonts" }, { "value": "system", "label": "The visitor's system fonts (nothing loaded from Google)" }] },
+
+    { "id": "headerStyle", "group": "Header", "label": "Header layout", "type": "select", "default": "centered", "options": [{ "value": "centered", "label": "Centred logo, menu button on the left" }, { "value": "standard", "label": "Logo on the left, menu on the right" }, { "value": "minimal", "label": "Logo on the left, menu button on the right" }] },
+    { "id": "menuStyle", "group": "Header", "label": "Menu button opens", "type": "select", "default": "fullscreen", "options": [{ "value": "fullscreen", "label": "A fullscreen menu" }, { "value": "side", "label": "A panel from the side" }], "help": "For the layouts with a menu button, and for every layout on phones." },
+    { "id": "stickyHeader", "group": "Header", "label": "Keep the header at the top while scrolling", "type": "bool", "default": true },
+    { "id": "showSearch", "group": "Header", "label": "Show search in the header", "type": "bool", "default": true },
+    { "id": "topBar", "group": "Header", "label": "Show the top bar", "type": "bool", "default": true },
+    { "id": "topBarText", "group": "Header", "label": "Top bar text", "type": "text", "default": "Call us:" },
+    { "id": "phone", "group": "Header", "label": "Phone number", "type": "text", "default": "", "help": "Shown in the top bar, the header and the call to action, as a link that dials it." },
+
+    { "id": "archiveLayout", "group": "Listings and posts", "label": "Listings", "type": "select", "default": "grid", "options": [{ "value": "grid", "label": "Grid (image, title below)" }, { "value": "overlay", "label": "Grid (title over the image on hover)" }, { "value": "masonry", "label": "Masonry (images keep their shape)" }, { "value": "list", "label": "List (image beside the text)" }] },
+    { "id": "columns", "group": "Listings and posts", "label": "Columns in grids", "type": "select", "default": "3", "options": [{ "value": "2", "label": "2" }, { "value": "3", "label": "3" }, { "value": "4", "label": "4" }] },
+    { "id": "loadMore", "group": "Listings and posts", "label": "\"Load more\" button instead of page numbers", "type": "bool", "default": true },
+    { "id": "singleLayout", "group": "Listings and posts", "label": "Posts", "type": "select", "default": "standard", "options": [{ "value": "standard", "label": "Standard (title, image, text)" }, { "value": "wide", "label": "Big image (the title over a full-width image)" }, { "value": "split", "label": "Split (text beside the images, for projects)" }] },
+    { "id": "showMeta", "group": "Listings and posts", "label": "Show the date and reading time", "type": "bool", "default": true },
+    { "id": "showShare", "group": "Listings and posts", "label": "Show share links on posts", "type": "bool", "default": true },
+    { "id": "showRelated", "group": "Listings and posts", "label": "Show related posts", "type": "bool", "default": true },
+    { "id": "titleImage", "group": "Listings and posts", "label": "Use the featured image behind page titles", "type": "bool", "default": true },
+
+    { "id": "portfolioLayout", "group": "Portfolio", "label": "Project pages", "type": "select", "default": "small-slider", "help": "Each project can choose its own in its Layout panel.", "options": [{ "value": "small-slider", "label": "Small slider (images beside the details)" }, { "value": "small-images", "label": "Small images (images stacked beside the details)" }, { "value": "big-slider", "label": "Big slider (full width, details below)" }, { "value": "big-images", "label": "Big images (full width, details below)" }, { "value": "gallery", "label": "Gallery (a grid of images, details below)" }, { "value": "split", "label": "Split (half images, half details)" }, { "value": "fullscreen", "label": "Fullscreen slider" }, { "value": "custom", "label": "Custom (only what the page builder lays out)" }] },
+    { "id": "portfolioListType", "group": "Portfolio", "label": "Portfolio category pages", "type": "select", "default": "standard", "options": [{ "value": "standard", "label": "Standard (title under the image)" }, { "value": "gallery", "label": "Gallery (title over the image)" }, { "value": "masonry", "label": "Masonry" }, { "value": "pinterest", "label": "Pinterest" }, { "value": "list", "label": "List" }] },
+    { "id": "portfolioColumns", "group": "Portfolio", "label": "Columns on portfolio category pages", "type": "select", "default": "4", "options": [{ "value": "2", "label": "2" }, { "value": "3", "label": "3" }, { "value": "4", "label": "4" }, { "value": "5", "label": "5" }, { "value": "6", "label": "6" }] },
+    { "id": "portfolioPage", "group": "Portfolio", "label": "\"Back to the portfolio\" goes to", "type": "page", "default": 0 },
+    { "id": "portfolioRelated", "group": "Portfolio", "label": "Show more projects under a project", "type": "bool", "default": true },
+    { "id": "portfolioShowCategories", "group": "Portfolio", "label": "Show a project's categories above its title", "type": "bool", "default": true },
+    { "id": "projectSliderAutoplay", "group": "Portfolio", "label": "Project slideshows move on by themselves", "type": "bool", "default": true, "help": "They stop while the pointer is over them, once a visitor uses the arrows, and for visitors who ask their system for less motion." },
+    { "id": "projectSliderSeconds", "group": "Portfolio", "label": "Seconds each image shows", "type": "number", "default": 5, "help": "For slideshows that move on by themselves: 2 to 30." },
+    { "id": "projectSliderFit", "group": "Portfolio", "label": "Images in project slideshows", "type": "select", "default": "contain", "options": [{ "value": "contain", "label": "Whole (portrait images get a band on each side)" }, { "value": "cover", "label": "Fill the frame (edges of some images are cut off)" }] },
+
+    { "id": "cta", "group": "Call to action", "label": "Show the call to action above the footer", "type": "bool", "default": true },
+    { "id": "ctaTitle", "group": "Call to action", "label": "Title", "type": "text", "default": "Ready to start your project?" },
+    { "id": "ctaText", "group": "Call to action", "label": "Text", "type": "text", "default": "Book a free consultation, or visit our showroom and meet the team." },
+    { "id": "ctaButton", "group": "Call to action", "label": "Button text", "type": "text", "default": "Book a consultation" },
+    { "id": "ctaUrl", "group": "Call to action", "label": "Button link", "type": "text", "default": "/contact/" },
+
+    { "id": "footerPage", "group": "Footer", "label": "Footer content from a page", "type": "page", "default": 0, "help": "Lay out the footer's columns (logos, badges, text) in a page with the page builder, and choose it here. It replaces the three columns below." },
+    { "id": "footerImage", "group": "Footer", "label": "Footer image", "type": "media", "default": 0, "help": "A logo or badge in the first column." },
+    { "id": "footerAboutTitle", "group": "Footer", "label": "Second column title", "type": "text", "default": "About us" },
+    { "id": "footerAbout", "group": "Footer", "label": "Second column text", "type": "textarea", "default": "" },
+    { "id": "footerContactTitle", "group": "Footer", "label": "Third column title", "type": "text", "default": "Visit us" },
+    { "id": "footerContact", "group": "Footer", "label": "Third column text", "type": "textarea", "default": "", "help": "Address, hours, email: one per line." },
+    { "id": "footerText", "group": "Footer", "label": "Copyright line", "type": "text", "default": "" },
+    { "id": "backToTop", "group": "Footer", "label": "Show a back-to-top button", "type": "bool", "default": true },
+
+    { "id": "pageTransitions", "group": "Page transitions", "label": "Ease from page to page", "type": "bool", "default": false, "help": "While the next page loads, a frosted veil with the logo covers the old one; browsers that can fade between pages (Chrome, Edge, Safari) do. Visitors arriving from elsewhere never see it." },
+    { "id": "transitionImage", "group": "Page transitions", "label": "Picture on the veil", "type": "media", "default": 0, "help": "Empty: the site's logo." }
+  ]
+}
