@@ -197,11 +197,18 @@ ul { margin: 0; padding: 0; list-style: none; }
 .dark-band .eyebrow { color: var(--gold); }
 .dark-band h2 { color: #fff; font-weight: 200; font-size: clamp(2rem, 4.4vw, 3.25rem); letter-spacing: .06em; text-transform: uppercase; margin-bottom: 18px; }
 .dark-band p { color: #d6d6d6; max-width: 560px; }
-.contact-card { padding: clamp(28px, 3vw, 40px); background: rgba(255,255,255,.04); border: 1px solid rgba(201,164,92,.45); border-top: 3px solid var(--gold); text-align: center; }
-.contact-card__label { display: block; font-family: var(--font-head); font-size: .75rem; font-weight: 600; letter-spacing: .2em; text-transform: uppercase; color: var(--gold); margin-bottom: 8px; }
-.contact-card__phone { display: inline-block; font-family: var(--font-head); font-weight: 300; font-size: clamp(1.9rem, 3.4vw, 2.6rem); letter-spacing: .06em; line-height: 1.25; color: #fff; text-decoration: none; }
-.contact-card__phone:hover { color: var(--gold); }
-.dark-band .contact-card__meta { margin: 12px auto 24px; font-size: .9375rem; color: #d6d6d6; }
+/* The contact card reads dark-on-light by default (a page builder column on a white or grey section) and
+   light-on-dark inside the dark bands. */
+.contact-card { padding: clamp(28px, 3vw, 40px); background: var(--bg); border: 1px solid rgba(201,164,92,.45); border-top: 3px solid var(--gold); text-align: center; }
+.contact-card__label { display: block; font-family: var(--font-head); font-size: .75rem; font-weight: 600; letter-spacing: .2em; text-transform: uppercase; color: var(--gold-deep); margin-bottom: 8px; }
+.contact-card__phone { display: inline-block; font-family: var(--font-head); font-weight: 300; font-size: clamp(1.9rem, 3.4vw, 2.6rem); letter-spacing: .06em; line-height: 1.25; color: var(--ink); text-decoration: none; }
+.contact-card__phone:hover { color: var(--maroon); }
+.contact-card__meta { margin: 12px auto 24px; font-size: .9375rem; color: var(--text); }
+:is(.dark-band, .sr-contact-band) .contact-card { background: rgba(255,255,255,.04); }
+:is(.dark-band, .sr-contact-band) .contact-card__label { color: var(--gold); }
+:is(.dark-band, .sr-contact-band) .contact-card__phone { color: #fff; }
+:is(.dark-band, .sr-contact-band) .contact-card__phone:hover { color: var(--gold); }
+:is(.dark-band, .sr-contact-band) .contact-card__meta { color: #d6d6d6; }
 .contact-card .btn { width: 100%; }
 .quote { border-left: 2px solid var(--gold); padding: 6px 0 6px 22px; margin: 28px 0 0; }
 .quote p { font-family: var(--font-head); font-size: 1.125rem; font-style: italic; color: #fff; margin-bottom: 8px; }
@@ -545,7 +552,6 @@ h2.sr-title.sr-center { font-size: clamp(1.75rem, 3.2vw, 2.25rem); letter-spacin
 .sr-contact-band .dpb-btn-outline, .sr-contact-band .dpb-btn-link { border-color: #fff; color: #fff; }
 .sr-contact-band .dpb-btn-outline:hover { background: #fff; color: var(--dark); }
 .sr-contact-band :focus-visible { outline-color: #fff; }
-.contact-card__meta { margin: 12px auto 24px; font-size: .9375rem; color: #d6d6d6; }
 
 /* Contact page: details card beside the form */
 .sr-card { padding: clamp(24px, 3vw, 36px) !important; background: var(--dark); color: #d6d6d6; border-top: 3px solid var(--gold); }
