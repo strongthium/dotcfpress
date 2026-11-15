@@ -63,19 +63,16 @@ ul { margin: 0; padding: 0; list-style: none; }
 /* ---------- Header / nav ---------- */
 .site-header { position: sticky; top: 0; z-index: 50; background: var(--gold-deep); border-bottom: 3px solid var(--maroon); box-shadow: 0 4px 16px rgba(0,0,0,.16); }
 .site-header :focus-visible { outline-color: #fff; }
-.site-header .container { display: flex; align-items: center; justify-content: space-between; min-height: 68px; }
+.site-header .container { display: flex; align-items: center; justify-content: space-between; min-height: max(68px, calc(var(--logo-h, 34px) + 20px)); }
 .logo { font-family: var(--font-head); font-weight: 300; font-size: 1.375rem; letter-spacing: .28em; color: #fff; text-decoration: none; text-transform: uppercase; }
 .logo span { color: var(--gold); }
 .logo--img { display: block; line-height: 0; }
-.logo--img img { height: 34px; width: auto; max-width: calc(100vw - 110px); object-fit: contain; object-position: left center; }
-@media (min-width: 1024px) and (max-width: 1199px) { .logo--img img { height: 28px; } }
-@media (max-width: 599px) { .logo--img img { height: 26px; } }
 /* Main menu: thin light-gold dividers between items (as on the original site), cream highlight + underline. */
 .nav-list { display: flex; align-items: center; }
 .nav-list > li { display: flex; align-items: center; }
 .nav-list > li + li::before { content: ""; width: 1px; height: 22px; background: var(--gold-light); }
-.nav-link { position: relative; display: flex; align-items: center; gap: 7px; min-height: 44px; padding: 12px clamp(12px, 1.5vw, 24px); border: 0; background: none; font-family: var(--font-body); font-size: .8125rem; font-weight: 400; line-height: 1.2; letter-spacing: .14em; text-transform: uppercase; color: #fff; text-decoration: none; cursor: pointer; transition: color .2s; }
-.nav-link::after { content: ""; position: absolute; left: clamp(12px, 1.5vw, 24px); right: clamp(12px, 1.5vw, 24px); bottom: 4px; height: 2px; background: var(--cream); transform: scaleX(0); transition: transform .25s ease; }
+.nav-link { position: relative; display: flex; align-items: center; gap: 7px; min-height: 44px; padding: 12px clamp(12px, 1.5vw, calc(var(--maxw) * .015)); border: 0; background: none; font-family: var(--font-body); font-size: .8125rem; font-weight: 400; line-height: 1.2; letter-spacing: .14em; text-transform: uppercase; color: #fff; text-decoration: none; cursor: pointer; transition: color .2s; }
+.nav-link::after { content: ""; position: absolute; left: clamp(12px, 1.5vw, calc(var(--maxw) * .015)); right: clamp(12px, 1.5vw, calc(var(--maxw) * .015)); bottom: 4px; height: 2px; background: var(--cream); transform: scaleX(0); transition: transform .25s ease; }
 .nav-link:hover, .nav-link[aria-current="page"], .nav-link[aria-expanded="true"] { color: var(--cream); }
 .nav-link:hover::after, .nav-link[aria-current="page"]::after, .nav-link[aria-expanded="true"]::after { transform: scaleX(1); }
 .nav-link svg { width: 10px; height: 10px; fill: none; stroke: currentColor; stroke-width: 2; transition: transform .2s; }
@@ -258,7 +255,7 @@ ul { margin: 0; padding: 0; list-style: none; }
   .hero__content { padding-bottom: 104px; }
   .site-header .logo { font-size: 1.0625rem; letter-spacing: .18em; }
 }
-[id] { scroll-margin-top: 80px; }
+[id] { scroll-margin-top: max(80px, calc(var(--logo-h, 34px) + 44px)); }
 
 /* ---------- Portfolio page ---------- */
 .page-head { background: var(--bg-alt); border-bottom: 1px solid var(--line); padding: clamp(40px, 6vw, 72px) 0 clamp(36px, 5vw, 56px); text-align: center; }
@@ -396,16 +393,31 @@ main:focus { outline: none; }
 
 /* Logo from Settings, General (a <picture>) */
 .logo--img picture { display: block; }
-.logo--img img { height: 34px; width: auto; max-width: calc(100vw - 110px); object-fit: contain; object-position: left center; }
-@media (min-width: 1024px) and (max-width: 1199px) { .logo--img img { height: 28px; } }
-@media (max-width: 599px) { .logo--img img { height: 26px; } }
+.logo--img img { height: var(--logo-h, 34px); width: auto; max-width: calc(100vw - 110px); object-fit: contain; object-position: left center; }
+@media (min-width: 1024px) and (max-width: 1199px) { .logo--img img { height: calc(var(--logo-h, 34px) * .85); } }
+/* Phones: the logo (or the phone logo) stretches to fill the space beside the menu button: the full width for a wide one,
+   the phone height setting for a stacked or square one (object-fit keeps its proportions); the header fits around it. */
+@media (max-width: 599px) {
+  .site-header .container { min-height: 0; padding: 6px 12px; gap: 10px; }
+  .site-header .logo--img { flex: 1 1 auto; min-width: 0; }
+  .logo--img img { width: 100%; height: auto; max-width: 100%; max-height: var(--logo-h-sm, 56px); }
+  .nav-toggle { flex: none; width: 36px; height: 36px; }
+}
 
 /* Menu parents, dropdowns and the current section */
 .nav-link[aria-current="true"], .nav-link.is-current { color: var(--cream); }
 .nav-link[aria-current="true"]::after, .nav-link.is-current::after { transform: scaleX(1); }
 @media (min-width: 1024px) {
   .mega__grid { grid-template-columns: repeat(var(--mega-cols, 4), minmax(0, 1fr)); }
-  .site-nav { align-self: stretch; }
+  /* Menu items never break onto two lines ("Contact / Us"): the menu keeps its width and, when the row is tight,
+     the logo scales down to the space left (keeping its proportions) instead. */
+  /* Menu spacing follows the window only until the page reaches its full width (--maxw); past that the row stops
+     growing, so spacing that kept growing would squeeze the logo smaller as the window got wider. */
+  .site-header .container { gap: clamp(16px, 2vw, calc(var(--maxw) * .02)); }
+  .site-header .logo--img { flex: 0 1 auto; min-width: 0; }
+  .site-header .logo--img img { max-width: 100%; }
+  .site-nav { align-self: stretch; flex: none; }
+  .nav-link { white-space: nowrap; }
   .nav-list, .nav-list > li { height: 100%; }
   .has-sub:not(.has-mega) { position: relative; }
 }

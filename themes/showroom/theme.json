@@ -18,6 +18,10 @@
     { "file": "page-canvas.cfm", "label": "Canvas (only the layout: no title band, no contact band)" }
   ],
   "settings": [
+    { "id": "logoHeight", "group": "Header", "label": "Logo height (pixels)", "type": "number", "default": 34, "help": "Height of the logo image (Settings, General, Logo) in the header on tablets and computers, 20 to 160. The header grows to fit. Between 1024 and 1199 pixels wide, where the menu is tightest, it is shown at 85% of this." },
+    { "id": "logoMobile", "group": "Header", "label": "Logo for phones", "type": "media", "default": 0, "help": "Optional: a stacked or squarer version of the logo for screens narrower than 600 pixels, where a wide logo can't grow taller. Empty: the main logo (Settings, General) everywhere." },
+    { "id": "logoHeightMobile", "group": "Header", "label": "Logo height on phones (pixels)", "type": "number", "default": 56, "help": "On screens narrower than 600 pixels the logo stretches to fill the space beside the menu button, up to this height (16 to 100), and the header fits around it. A wide logo reaches the screen's width first; a stacked or square one reaches this height." },
+
     { "id": "phone", "group": "Business details", "label": "Phone number", "type": "text", "default": "555-010-0100", "help": "Shown in the top bar, the menu panel, the contact band and on every project, as a link that dials it." },
     { "id": "email", "group": "Business details", "label": "Email address", "type": "text", "default": "" },
     { "id": "address", "group": "Business details", "label": "Showroom address", "type": "textarea", "default": "123 Main Street, Suite 100\nAnytown, ST 00000" },

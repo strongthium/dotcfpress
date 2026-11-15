@@ -11,7 +11,44 @@ lyBand = dp.setting("band") == true and not dp.is404() and not dp.isError() and 
 lyAreas = arrayToList(arrayMap(listToArray(dp.setting("areas"), ","), function(a) { return trim(a); }), ", ");
 lyFooterPage = val(dp.setting("footerPage")) ? lyApp.content.getPost(val(dp.setting("footerPage"))) : javacast("null", "");
 lyBadges = !isNull(lyFooterPage) && lyFooterPage.status != "trash" ? lyApp.content.render(lyFooterPage) : "";
-lyLogo = dp.logo("site-logo");
+// The logo's height (Appearance, Customize, Header), passed to the stylesheet as --logo-h and --logo-h-sm.
+lyNum = function(v, d, lo, hi) { var n = isNumeric(trim(v)) ? round(val(trim(v))) : d; return min(max(n, lo), hi); };
+lyLogoH = lyNum(dp.setting("logoHeight"), 34, 20, 160);
+lyLogoHSm = lyNum(dp.setting("logoHeightMobile"), 56, 16, 100);
+lyLogoMedia = lyApp.media.get(val(lyApp.options.get("site.logoMediaId", 0)));
+// Optional phone version (Appearance, Customize, Header): a stacked or squarer logo that can stand taller on a narrow screen.
+lyLogoMobile = val(dp.setting("logoMobile")) ? lyApp.media.get(val(dp.setting("logoMobile"))) : javacast("null", "");
+if (!isNull(lyLogoMobile) && left(lyLogoMobile.mime, 6) != "image/") lyLogoMobile = javacast("null", "");
+// sizes: the width the logo is shown at (its height times its proportions), so a taller logo gets a sharp enough copy.
+lyShownW = function(m, h) { return m.height > 0 ? ceiling(h * m.width / m.height) : 240; };
+lyPhoneSizes = function(m) { return "min(calc(100vw - 70px), #lyShownW(m, lyLogoHSm)#px)"; };
+if (isNull(lyLogoMedia) && isNull(lyLogoMobile)) {
+    lyLogo = dp.logo("site-logo");
+} else if (isNull(lyLogoMobile)) {
+    lyLogo = lyApp.media.picture(lyLogoMedia, { alt: lyApp.options.get("site.title"), class: "site-logo",
+        sizes: "(max-width: 599px) #lyPhoneSizes(lyLogoMedia)#, #max(lyShownW(lyLogoMedia, lyLogoH), 120)#px", eager: true });
+} else {
+    // Art direction: one <picture>, the phone logo below 600 pixels, the main logo above (only one is downloaded).
+    lySources = function(m, media, sizes) {
+        var u = lyApp.util;
+        var v = m.variants;
+        var mq = len(media) ? ' media="#media#"' : "";
+        var dims = m.width > 0 ? ' width="#m.width#" height="#m.height#"' : "";
+        var out = "";
+        if (isStruct(v) && arrayLen(v.webp ?: [])) {
+            var set = [];
+            for (var x in v.webp) arrayAppend(set, "/" & x.file & " " & x.w & "w");
+            out &= '<source#mq# type="image/webp" srcset="#u.attr(arrayToList(set, ', '))#" sizes="#u.attr(sizes)#"#dims#>';
+        }
+        var fb = isStruct(v) && isStruct(v.fallback ?: "") ? v.fallback.file : m.file;
+        return { sources: out, fallback: "/" & fb, dims: dims };
+    };
+    lyMain = isNull(lyLogoMedia) ? lyLogoMobile : lyLogoMedia;
+    lyPhone = lySources(lyLogoMobile, "(max-width: 599px)", lyPhoneSizes(lyLogoMobile));
+    lyWide = lySources(lyMain, "", "#max(lyShownW(lyMain, lyLogoH), 120)#px");
+    lyLogo = '<picture>' & lyPhone.sources & '<source media="(max-width: 599px)" srcset="#lyApp.util.attr(lyPhone.fallback)#"#lyPhone.dims#>' & lyWide.sources
+        & '<img src="#lyApp.util.attr(lyWide.fallback)#" alt="#lyApp.util.attr(lyApp.options.get("site.title"))#"#lyWide.dims# class="site-logo" loading="eager" fetchpriority="high" decoding="async"></picture>';
+}
 </cfscript>
 <cfoutput><!doctype html>
 <html lang="#dp.lang()#">
@@ -23,6 +60,7 @@ lyLogo = dp.logo("site-logo");
 #dp.head()#
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Open+Sans:ital,wght@0,400;0,600;0,700;1,400&family=Raleway:wght@200;300;400;500;600&display=swap">
 <link rel="stylesheet" href="#dp.asset('assets/style.css')#">
+<style>:root { --logo-h: #lyLogoH#px; --logo-h-sm: #lyLogoHSm#px; }</style>
 </head>
 <body class="#dp.bodyClass()#">
 <a class="skip-link" href="##main">Skip to content</a>

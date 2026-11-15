@@ -1,8 +1,9 @@
 /**
  * Writes an image's title, description, alt text, caption and keywords into the file itself as XMP (the metadata
  * Lightroom, Photoshop, Windows, macOS, Google Images and DAM tools read): in JPEG an APP1 segment, in WebP an "XMP "
- * chunk (the file becomes extended WebP when it wasn't), in PNG an iTXt chunk. An earlier XMP block is replaced, and
- * the picture's pixels are left exactly as they were. GIF and PDF are left alone.
+ * chunk (the file becomes extended WebP when it wasn't), in PNG an iTXt chunk, in SVG a <title>, <desc> and <metadata>
+ * (with the same XMP) at the top of the drawing. An earlier block is replaced, and the picture is left exactly as it
+ * was. GIF and PDF are left alone.
  *
  *   new core.ImageMeta().embed(path, { title, description, alt, caption, keywords: [], creator, rights });
  */
@@ -13,6 +14,7 @@ component {
     /** True when the file was written; false for a format it doesn't handle or a file it doesn't recognise. */
     public boolean function embed(required string path, required struct meta) {
         if (!fileExists(arguments.path)) return false;
+        if (lCase(listLast(arguments.path, ".")) == "svg") return svg(arguments.path, arguments.meta);
         var hex = uCase(binaryEncode(fileReadBinary(arguments.path), "hex"));
         var xmp = hexOf(packet(arguments.meta));
         var out = "";
@@ -48,6 +50,32 @@ component {
             & alt("Iptc4xmpCore:AltTextAccessibility", m.alt ?: "")
             & alt("Iptc4xmpCore:ExtDescrAccessibility", m.description ?: "")
             & "</rdf:Description></rdf:RDF></x:xmpmeta><?xpacket end=""w""?>";
+    }
+
+    // ---------------------------------------------------------------- SVG: title, desc and XMP metadata first in the root
+
+    /**
+     * Between <!--dp-meta--> and <!--/dp-meta-->, right after the opening <svg> tag: <title> (the name screen readers
+     * and browsers show when the file is opened), <desc> and <metadata> with the XMP packet (what Illustrator writes, and
+     * what image search and DAM tools read). Works on the files core/Svg.cfc wrote (attribute values escaped).
+     */
+    private boolean function svg(required string path, required struct meta) {
+        var text = fileRead(arguments.path, "utf-8");
+        text = reReplace(text, "<!--dp-meta-->[\s\S]*?<!--/dp-meta-->", "", "all");
+        var open = reFindNoCase("<svg\b[^>]*>", text, 1, true);
+        if (!open.pos[1]) return false;
+        var m = arguments.meta;
+        var xmp = reReplace(reReplace(packet(m), "<\?xpacket[^?]*\?>", "", "all"), chr(65279), "", "all");
+        var block = "<!--dp-meta-->"
+            & (len(trim(m.title ?: "")) ? "<title>#x(m.title)#</title>" : (len(trim(m.alt ?: "")) ? "<title>#x(m.alt)#</title>" : ""))
+            & (len(trim(m.description ?: "")) ? "<desc>#x(m.description)#</desc>" : "")
+            & "<metadata>" & xmp & "</metadata><!--/dp-meta-->";
+        var at = open.pos[1] + open.len[1];
+        var out = left(text, at - 1) & block & mid(text, at, len(text) - at + 1);
+        var tmp = arguments.path & ".xmp-tmp";
+        fileWrite(tmp, out, "utf-8");
+        fileMove(tmp, arguments.path);
+        return true;
     }
 
     // ---------------------------------------------------------------- JPEG: an APP1 segment after SOI (and APP0)

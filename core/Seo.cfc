@@ -130,7 +130,10 @@ component {
 
         // Icons
         var icon = app.media.get(val(o.get("site.iconMediaId", 0)));
-        if (!isNull(icon)) {
+        if (!isNull(icon) && app.media.isVector(icon)) {
+            // An SVG icon stays sharp at every size; iOS home screens need a PNG, so no apple-touch-icon from it.
+            arrayAppend(tags, '<link rel="icon" href="#util.attr(app.media.fileUrl(icon))#" type="image/svg+xml">');
+        } else if (!isNull(icon)) {
             arrayAppend(tags, '<link rel="icon" href="#util.attr(app.media.fileUrl(icon, 64))#">');
             arrayAppend(tags, '<link rel="apple-touch-icon" href="#util.attr(app.media.shareUrl(icon))#">');
         }
@@ -172,19 +175,23 @@ component {
         return arrayToList(tags, chr(10));
     }
 
-    /** The post's featured image, else the first image in it, else the site's default share image. */
+    /**
+     * The post's featured image, else the first image in it, else the site's default share image. SVGs are passed over:
+     * Facebook, X, LinkedIn and Google's image fields don't read them.
+     */
     public any function shareImage(required struct ctx) {
         var app = variables.app;
+        var usable = function(m) { return !isNull(m) && !app.media.isVector(m); };
         if (structKeyExists(arguments.ctx, "post") && listFind("single,page,posts", arguments.ctx.route.type)) {
             var m = app.media.get(val(arguments.ctx.post.featured_media_id));
-            if (!isNull(m)) return m;
-            var first = reMatchNoCase("data-media-id=""(\d+)""", arguments.ctx.post.content);
-            if (arrayLen(first)) {
-                m = app.media.get(val(reReplace(first[1], "\D", "", "all")));
-                if (!isNull(m)) return m;
+            if (usable(m)) return m;
+            for (var hit in reMatchNoCase("data-media-id=""(\d+)""", arguments.ctx.post.content)) {
+                m = app.media.get(val(reReplace(hit, "\D", "", "all")));
+                if (usable(m)) return m;
             }
         }
-        return app.media.get(val(app.options.get("seo.defaultImageMediaId", 0)));
+        var d = app.media.get(val(app.options.get("seo.defaultImageMediaId", 0)));
+        return usable(d) ? d : javacast("null", "");
     }
 
     /** One @graph: WebSite (with search), the publisher, the page, the article, breadcrumbs. */
@@ -204,8 +211,9 @@ component {
         var same = app.social.sameAs();
         if (arrayLen(same)) publisher["sameAs"] = same;
         var logo = app.media.get(val(o.get("seo.organizationLogoMediaId", 0)));
-        if (isNull(logo)) logo = app.media.get(val(o.get("site.logoMediaId", 0)));
-        if (!isNull(logo)) publisher[publisher["@type"] == "Person" ? "image" : "logo"] = { "@type": "ImageObject", "url": siteUrl & app.media.shareUrl(logo), "width": logo.width, "height": logo.height };
+        if (isNull(logo) || app.media.isVector(logo)) logo = app.media.get(val(o.get("site.logoMediaId", 0)));
+        // Google wants a raster logo (PNG, JPEG, WebP): an SVG one is left out of the structured data.
+        if (!isNull(logo) && !app.media.isVector(logo)) publisher[publisher["@type"] == "Person" ? "image" : "logo"] = { "@type": "ImageObject", "url": siteUrl & app.media.shareUrl(logo), "width": logo.width, "height": logo.height };
         arrayAppend(graph, publisher);
         arrayAppend(graph, {
             "@type": "WebSite", "@id": siteUrl & "/##website", "url": siteUrl & "/", "name": o.get("site.title"),

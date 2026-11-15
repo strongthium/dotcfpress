@@ -31,7 +31,8 @@ try {
             break;
         case "media.upload":
             ui.require("media");
-            results = app.media.receiveUploads(me.id);
+            // Optional, from the upload dialog: the file name to use (made unique) and an image to copy the details from.
+            results = app.media.receiveUploads(me.id, { name: left(trim(form.fileName ?: ""), 120), metaFrom: val(form.metaFrom ?: 0) });
             items = [];
             for (res in results) {
                 if (structKeyExists(res, "id")) arrayAppend(items, mediaJson(app.media.get(res.id)));

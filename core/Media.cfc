@@ -2,14 +2,15 @@
  * The media library. Images are re-encoded on upload: scaled to at most media.maxWidth, written as WebP at every width
  * in media.widths (smaller than the image) plus one JPEG or PNG fallback, without their camera metadata (location
  * included). Pages then get <picture> with srcset, sizes, width and height, so browsers fetch the smallest file
- * that is sharp enough and the layout doesn't shift. GIFs (animation) and PDFs are kept as uploaded.
+ * that is sharp enough and the layout doesn't shift. GIFs (animation) and PDFs are kept as uploaded. SVGs stay vectors
+ * (sharp at any size): they are made safe (core/Svg.cfc: no scripts, handlers or outside references) and kept as one file.
  *
  * Files go to /uploads/yyyy/mm/, which the site must be allowed to write: in DotCF, Sites, the site, Security,
  * Writable, add the folder "uploads".
  */
 component {
 
-    variables.imageTypes = "jpg,jpeg,png,webp,gif";
+    variables.imageTypes = "jpg,jpeg,png,webp,gif,svg";
     variables.otherTypes = "pdf";
 
     public any function init(required any app) {
@@ -122,15 +123,15 @@ component {
             & "and under Writable add the folder ""uploads"" (switched on). Nothing else in the site needs to be writable.";
     }
 
-    /** Takes every file of the request's upload; returns [{id} or {error, name}]. */
-    public array function receiveUploads(numeric userId = 0) {
+    /** Takes every file of the request's upload; returns [{id} or {error, name}]. opts as importFile() (name, metaFrom). */
+    public array function receiveUploads(numeric userId = 0, struct opts = {}) {
         var results = [];
         var temp = getTempDirectory();
         var uploaded = fileUploadAll(temp, "", "makeUnique");
         for (var u in uploaded) {
             var path = u.serverDirectory & "/" & u.serverFile;
             try {
-                arrayAppend(results, { id: importFile(path, u.clientFile, arguments.userId), name: u.clientFile });
+                arrayAppend(results, { id: importFile(path, u.clientFile, arguments.userId, arguments.opts), name: u.clientFile });
             } catch (any e) {
                 arrayAppend(results, { error: e.message, name: u.clientFile });
             } finally {
@@ -142,10 +143,56 @@ component {
 
     /**
      * Adds a file (a full path, usually in the temp folder) to the library; returns its id. opts (for imports): date (the
-     * upload's date and folder), title, alt, caption, description, describe (false: no AI description), maxMb.
+     * upload's date and folder), title, alt, caption, description, describe (false: no AI description), maxMb,
+     * name (the file name to use, made unique: see uniqueStem()), metaFrom (the id of an image whose title, alt text,
+     * caption, description and tags the new one gets, also written into its files; no AI description then).
      */
     public numeric function importFile(required string sourcePath, required string originalName, numeric userId = 0, struct opts = {}) {
-        return storeFile(prepareFile(arguments.sourcePath, arguments.originalName, arguments.userId, arguments.opts), arguments.opts);
+        var o = duplicate(arguments.opts);
+        var from = val(o.metaFrom ?: 0) > 0 ? get(val(o.metaFrom)) : javacast("null", "");
+        if (!isNull(from)) o.describe = false;
+        var id = storeFile(prepareFile(arguments.sourcePath, arguments.originalName, arguments.userId, o), o);
+        if (!isNull(from)) {
+            copyDetails(id, from.id);
+            try { variables.app.ai.embedImageMeta(id); }
+            catch (any e) { cflog(file = "dotcfpress", type = "warning", text = "Writing metadata into media #id# failed: #e.message#"); }
+        }
+        return id;
+    }
+
+    /** Gives an item another one's title, alt text, caption, description and tags (and who described them). */
+    public void function copyDetails(required numeric toId, required numeric fromId) {
+        var src = get(arguments.fromId);
+        if (isNull(src) || isNull(get(arguments.toId))) return;
+        variables.app.db.update("media", arguments.toId, { title: src.title, alt: src.alt, caption: src.caption ?: "",
+            description: src.description ?: "", tags: len(src.tags ?: "") ? src.tags : "[]", described_by: src.described_by });
+    }
+
+    /**
+     * A file name (without extension) no other item uses: the name as given (as a slug), else with -2, -3… added. It
+     * looks at every item's files and at the files in the folder (so a leftover file isn't overwritten either); a name
+     * taken by one item's sizes (name-640.webp…) counts as taken.
+     */
+    public string function uniqueStem(required string name, required string dir) {
+        var base = variables.app.util.slugify(arguments.name, 60);
+        var stem = base;
+        var n = 2;
+        while (stemTaken(stem, arguments.dir)) {
+            stem = base & "-" & n;
+            n++;
+        }
+        return stem;
+    }
+
+    private boolean function stemTaken(required string stem, required string dir) {
+        var pattern = "^" & arguments.stem & "(-[0-9]{2,4}|-original)?\.[a-z0-9]+$";
+        for (var r in variables.app.db.rows("SELECT file, variants FROM {media} WHERE file LIKE :p OR variants LIKE :p", { p: "%/" & arguments.stem & "%" })) {
+            for (var f in reMatch("[^/""\\]+\.[a-z0-9]+", r.file & " " & (r.variants ?: ""))) if (reFind(pattern, f)) return true;
+        }
+        if (directoryExists(arguments.dir)) {
+            for (var f in directoryList(arguments.dir, false, "name")) if (reFind(pattern, lCase(f))) return true;
+        }
+        return false;
     }
 
     /**
@@ -157,7 +204,7 @@ component {
         var ext = lCase(listLast(arguments.originalName, "."));
         if (ext == "jpeg") ext = "jpg";
         if (!listFind(variables.imageTypes & "," & variables.otherTypes, ext))
-            throw(type = "DotCFPress.Invalid", message = "#arguments.originalName#: only JPEG, PNG, WebP, GIF and PDF files can be uploaded");
+            throw(type = "DotCFPress.Invalid", message = "#arguments.originalName#: only JPEG, PNG, WebP, GIF, SVG and PDF files can be uploaded");
         var sourceBytes = getFileInfo(arguments.sourcePath).size;
         var maxMb = val(arguments.opts.maxMb ?: app.options.get("media.maxUploadMb", 20));
         if (sourceBytes > maxMb * 1024 * 1024)
@@ -171,14 +218,28 @@ component {
             // Another upload running at the same time may make it first.
             try { directoryCreate(dir); } catch (any e) { if (!directoryExists(dir)) rethrow; }
         }
-        var stem = app.util.slugify(reReplace(arguments.originalName, "\.[^.]+$", ""), 60) & "-" & left(app.util.randomToken(4), 6);
+        // A name chosen at upload is kept (made unique); otherwise the original name plus a short random part.
+        var stem = len(trim(arguments.opts.name ?: "")) ? uniqueStem(reReplace(trim(arguments.opts.name), "\.(jpe?g|png|webp|gif|svg|pdf)$", "", "one"), dir)
+            : app.util.slugify(reReplace(arguments.originalName, "\.[^.]+$", ""), 60) & "-" & left(app.util.randomToken(4), 6);
 
         var row = { file: "", original_name: left(arguments.originalName, 255), mime: "", format: ext, width: 0, height: 0, bytes: 0,
                     source_bytes: sourceBytes, title: len(trim(arguments.opts.title ?: "")) ? left(trim(arguments.opts.title), 255) : humanize(arguments.originalName),
                     alt: trim(arguments.opts.alt ?: ""), caption: trim(arguments.opts.caption ?: ""), description: trim(arguments.opts.description ?: ""),
                     tags: "[]", described_by: "", variants: "{}", uploader_id: arguments.userId, created_at: app.util.dbDate(when) };
 
-        if (listFind("jpg,png,webp", ext) && isImageFile(arguments.sourcePath)) {
+        if (ext == "svg") {
+            // A vector: no re-encoding (nothing to gain, and it would lose its sharpness); written again from its safe parts.
+            var svg = new core.Svg();
+            var clean = svg.sanitize(fileRead(arguments.sourcePath, "utf-8"));
+            var size = svg.dimensions(clean);
+            var svgTarget = dir & "/" & stem & ".svg";
+            fileWrite(svgTarget, clean, "utf-8");
+            row.file = relDir & "/" & stem & ".svg";
+            row.mime = "image/svg+xml";
+            row.width = size.width;
+            row.height = size.height;
+            row.bytes = getFileInfo(svgTarget).size;
+        } else if (listFind("jpg,png,webp", ext) && isImageFile(arguments.sourcePath)) {
             structAppend(row, encodeImage(arguments.sourcePath, ext, dir, relDir, stem), true);
         } else {
             if (ext != "pdf" && !isImageFile(arguments.sourcePath))
@@ -314,6 +375,11 @@ component {
         return "/" & arguments.media.file;
     }
 
+    /** An SVG: sharp at any size, but social networks, app icons and vision models don't read it. */
+    public boolean function isVector(required struct media) {
+        return (arguments.media.mime ?: "") == "image/svg+xml";
+    }
+
     /** A file every browser and social network reads (Open Graph images): the JPEG/PNG fallback when there is one. */
     public string function shareUrl(required struct media) {
         var v = arguments.media.variants;
@@ -370,7 +436,7 @@ component {
     /** Words of the file name, the orientation and the format: enough to find it again until it is described. */
     public array function internalTags(required string name, numeric width = 0, numeric height = 0, string format = "") {
         var tags = [];
-        var stop = "img,image,photo,pic,picture,dsc,dscn,dcim,screenshot,copy,final,new,the,and,for,with,of,a,an,jpg,jpeg,png,webp,gif,pdf";
+        var stop = "img,image,photo,pic,picture,dsc,dscn,dcim,screenshot,copy,final,new,the,and,for,with,of,a,an,jpg,jpeg,png,webp,gif,svg,pdf";
         for (var word in listToArray(reReplace(lCase(reReplace(arguments.name, "\.[^.]+$", "")), "[^a-z]+", " ", "all"), " ")) {
             if (len(word) > 2 && !listFind(stop, word) && !arrayFind(tags, word)) arrayAppend(tags, word);
         }
@@ -379,6 +445,7 @@ component {
             arrayAppend(tags, ratio > 1.2 ? "landscape" : (ratio < 0.83 ? "portrait" : "square"));
         }
         if (arguments.format == "pdf") arrayAppend(tags, "document");
+        if (arguments.format == "svg") arrayAppend(tags, "vector");
         return tags;
     }
 

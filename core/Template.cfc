@@ -392,7 +392,7 @@ component {
         var x = postOf(arguments);
         var pageUrl = variables.app.siteUrl() & variables.app.router.postUrl(x);
         var img = variables.app.media.get(val(x.featured_media_id));
-        var links = variables.app.social.shareLinks(pageUrl, x.title, isNull(img) ? "" : variables.app.siteUrl() & variables.app.media.shareUrl(img));
+        var links = variables.app.social.shareLinks(pageUrl, x.title, isNull(img) || variables.app.media.isVector(img) ? "" : variables.app.siteUrl() & variables.app.media.shareUrl(img));
         if (!arrayLen(links)) return "";
         var html = '<div class="share"><span class="share-label">#e(arguments.heading)#</span><ul>';
         for (var l in links) html &= '<li><a class="share-#l.id#" href="#attr(l.href)#" target="_blank" rel="noopener nofollow">#e(l.label)#</a></li>';

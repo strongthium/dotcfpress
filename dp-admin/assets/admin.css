@@ -344,3 +344,21 @@ details[open] > summary { margin-bottom: .75rem; }
 .seo-log .tag { display: inline-block; padding: 0 .45rem; margin: 0 .15rem .2rem 0; border-radius: 99px; background: color-mix(in srgb, var(--accent) 12%, transparent); }
 .progress { height: .5rem; border-radius: 99px; background: var(--bg); border: 1px solid var(--line); overflow: hidden; }
 .progress > span { display: block; height: 100%; background: var(--accent); transition: width .3s; }
+
+/* Upload dialog: a name and an optional "copy details from" image for each file */
+.upload-dialog { width: min(52rem, 95vw); }
+.up-rows { display: grid; gap: .75rem; max-height: 50vh; overflow-y: auto; }
+.up-row { display: grid; grid-template-columns: 5rem minmax(0, 1fr); gap: .75rem; align-items: start; padding: .75rem; border: 1px solid var(--line); border-radius: var(--radius); }
+.up-thumb { width: 5rem; height: 5rem; display: grid; place-items: center; background: var(--line); border-radius: var(--radius); overflow: hidden; font-size: .75rem; font-weight: 600; }
+.up-thumb img { width: 100%; height: 100%; object-fit: contain; }
+.up-fields { display: grid; gap: .5rem; min-width: 0; }
+.up-fields label { display: grid; gap: .25rem; font-weight: 600; font-size: .875rem; }
+.up-name { display: flex; align-items: center; gap: .35rem; }
+.up-name input { flex: 1 1 auto; min-width: 0; }
+.up-from { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; font-size: .875rem; }
+.up-from img { width: 2.5rem; height: 2.5rem; object-fit: cover; border-radius: 4px; }
+.up-all { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; }
+.up-choose { display: grid; gap: .75rem; }
+.up-choose .row { display: flex; gap: .75rem; align-items: center; }
+.up-choose input[type=search] { flex: 1 1 auto; }
+.upload-dialog footer { display: flex; gap: .75rem; }

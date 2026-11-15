@@ -15,7 +15,7 @@ aiReady = app.llm.isConfigured();
     <input type="search" placeholder="Search words, alt text and tags" aria-label="Search" data-media-search>
     <select data-media-tag aria-label="Tag"><option value="">All tags</option><cfloop array="#tags#" item="t"><option value="#ui.attr(t.tag)#">#ui.e(t.tag)# (#t.count#)</option></cfloop></select>
     <a class="btn" href="media-seo.cfm">Image SEO</a>
-    <label class="btn primary">Upload<input type="file" multiple accept="image/jpeg,image/png,image/webp,image/gif,application/pdf" hidden data-media-upload></label>
+    <label class="btn primary">Upload<input type="file" multiple accept="image/jpeg,image/png,image/webp,image/gif,image/svg+xml,.svg,application/pdf" hidden data-media-upload></label>
   </div>
   <div class="dropzone" data-dropzone>
     <p><strong>Drop images here</strong> or use Upload. They are converted to WebP in every size pages need, without their camera data.<cfif aiReady> The AI describes and tags each one.</cfif></p>

@@ -16,7 +16,7 @@ component {
         var app = variables.app;
         var m = app.media.get(arguments.id);
         if (isNull(m) || left(m.mime, 6) != "image/") throw(type = "DotCFPress.Invalid", message = "Only images can be described");
-        var image = previewJpeg(m);
+        var look = visual(m);
         var schema = {
             "type": "object",
             "properties": {
@@ -31,8 +31,8 @@ component {
         };
         var result = app.llm.json(
             "You write accurate, accessible image metadata for the media library of the website " & siteName() & ". Describe only what is visible.",
-            "Describe this image. The tags are used later to choose images that fit an article, so make them specific and useful for that.",
-            schema, { image: image, mediaType: "image/jpeg", maxTokens: 2000, effort: "low" });
+            "Describe this image. The tags are used later to choose images that fit an article, so make them specific and useful for that." & look.note,
+            schema, withLook(look, { maxTokens: 2000, effort: "low" }));
         var tags = [];
         for (var t in result.tags ?: []) {
             t = lCase(trim(reReplace(t, "[^\w\s-]", "", "all")));
@@ -194,6 +194,28 @@ component {
         return trim(h);
     }
 
+    /**
+     * What the model gets to look at: {opts: the image for llm.json(), note: text added to the prompt}. A raster image is
+     * sent as a JPEG preview; an SVG (which vision models don't take, and DotCF can't draw) as its markup, which shows its
+     * shapes, colours, text and the names its author gave the parts.
+     */
+    private struct function visual(required struct media) {
+        if (!variables.app.media.isVector(arguments.media)) return { opts: { image: previewJpeg(arguments.media), mediaType: "image/jpeg" }, note: "" };
+        var markup = fileRead(variables.app.path(arguments.media.file), "utf-8");
+        markup = reReplace(markup, "<!--dp-meta-->[\s\S]*?<!--/dp-meta-->", "", "all");
+        // Long path data says little; keep the structure, text and colours within what is worth sending.
+        markup = reReplace(markup, '(\sd="[^"]{120})[^"]*"', '\1…"', "all");
+        return { opts: {}, note: chr(10) & chr(10) & "The image is an SVG vector graphic (a logo, icon, diagram or illustration), given as its markup. "
+            & "Work out what it depicts from its shapes, colours, any text and the ids and class names in it; say only what you can tell from them."
+            & chr(10) & chr(10) & left(markup, 30000) };
+    }
+
+    private struct function withLook(required struct look, required struct opts) {
+        var o = duplicate(arguments.look.opts);
+        structAppend(o, arguments.opts, true);
+        return o;
+    }
+
     /** The image as a JPEG at most 1024 pixels wide (what a vision model needs, and small to send). */
     // ---------------------------------------------------------------- image SEO (Media, Image SEO)
 
@@ -227,11 +249,12 @@ component {
         if (len(trim(m.caption))) arrayAppend(known, "Caption: " & m.caption);
         if (len(trim(m.description))) arrayAppend(known, "Description: " & m.description);
         if (arrayLen(pages)) arrayAppend(known, "Pages that show it: " & arrayToList(pages, "; "));
+        var look = visual(m);
         var result = app.llm.json(
             "You write accurate image metadata for the website " & siteName() & ", for search engines and screen readers. Describe only what is visible. "
                 & "Use a place name only when the pages that show the image name it; never invent one.",
-            "Identify everything in this image and describe it." & (arrayLen(known) ? chr(10) & chr(10) & "What is already known about it:" & chr(10) & arrayToList(known, chr(10)) : ""),
-            schema, { image: previewJpeg(m), mediaType: "image/jpeg", maxTokens: 2500, effort: "low" });
+            "Identify everything in this image and describe it." & (arrayLen(known) ? chr(10) & chr(10) & "What is already known about it:" & chr(10) & arrayToList(known, chr(10)) : "") & look.note,
+            schema, withLook(look, { maxTokens: 2500, effort: "low" }));
         return applyImageSeo(arguments.id, result, arguments.opts);
     }
 

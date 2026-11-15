@@ -95,15 +95,16 @@
     $('[data-picker-search]', picker).addEventListener('input', debounce(e => loadPicker(e.target.value), 300));
     $('[data-picker-upload]', picker).addEventListener('change', async e => {
       const status = $('[data-picker-status]', picker);
-      status.textContent = 'Uploading and converting…';
+      const entries = await askUpload([...e.target.files]);
+      e.target.value = '';
+      if (!entries) return;
       try {
-        const items = await upload(e.target.files);
-        status.textContent = '';
+        const items = await uploadEach(entries, (i, n) => { status.textContent = `Uploading ${i + 1} of ${n}…`; });
+        status.textContent = renamedNote(entries, items);
         const bad = items.filter(i => i.error);
         if (bad.length) toast(bad.map(b => `${b.name}: ${b.error}`).join(' '), 'bad');
         loadPicker();
       } catch (err) { status.textContent = err.message; }
-      e.target.value = '';
     });
   }
 
@@ -113,6 +114,111 @@
     fd.append('_csrf', window.DP.csrf);
     return (await api('media.upload', fd)).items;
   }
+
+  // ------------------------------------------------------------ the upload dialog: a name and "copy details from" per file
+
+  const slugify = t => t.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/['’‘]/g, '')
+    .replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 60).replace(/-+$/, '');
+  // The name an item's files share: its address without the size (-1280) and the extension.
+  const stemOf = m => (m.url || '').split('/').pop().replace(/\.[a-z0-9]+$/i, '').replace(/-\d{2,4}$/, '');
+  const upDialog = $('#upload-dialog');
+
+  /** Asks for each file's name and details source; resolves to [{file, name, from}] or null (cancelled). */
+  function askUpload(files) {
+    if (!upDialog || !files.length) return Promise.resolve(files.map(f => ({ file: f, name: '', from: null })));
+    const rows = $('[data-up-rows]', upDialog), choose = $('[data-up-choose]', upDialog), grid = $('[data-up-grid]', upDialog);
+    const entries = files.map(f => ({ file: f, name: slugify(f.name.replace(/\.[^.]+$/, '')), from: null, touched: false }));
+    let target = null; // the entry being given a source, or 'all'
+    rows.replaceChildren();
+    $('[data-up-all]', upDialog).hidden = files.length < 2;
+    $('[data-up-ok]', upDialog).textContent = files.length > 1 ? `Upload ${files.length} files` : 'Upload';
+    const paint = e => {
+      const label = $('[data-from-label]', e.row), clear = $('[data-from-clear]', e.row);
+      label.innerHTML = e.from ? `<img src="${esc(e.from.thumb)}" alt=""> <span>${esc(e.from.title || e.from.alt)}</span>` : '<span class="muted">Not copied: described as new</span>';
+      clear.hidden = !e.from;
+    };
+    const setFrom = (e, m) => {
+      e.from = m;
+      // A name nobody has typed follows the source's, so the copy is named like it (made unique when uploaded).
+      if (m && !e.touched) { e.name = stemOf(m); $('[data-name]', e.row).value = e.name; }
+      paint(e);
+    };
+    for (const e of entries) {
+      e.row = document.createElement('div');
+      e.row.className = 'up-row';
+      const ext = (e.file.name.split('.').pop() || '').toLowerCase();
+      const thumb = e.file.type.startsWith('image/') ? `<img src="${URL.createObjectURL(e.file)}" alt="">` : esc(ext.toUpperCase());
+      e.row.innerHTML = `<div class="up-thumb">${thumb}</div><div class="up-fields">
+        <label>File name<span class="up-name"><input data-name required pattern=".*[A-Za-z0-9].*" value="${esc(e.name)}" spellcheck="false"><span class="muted small">.${esc(ext === 'svg' || ext === 'pdf' || ext === 'gif' ? ext : 'webp')}</span></span></label>
+        <div class="up-from"><button type="button" class="btn small" data-from>Copy details from…</button><span data-from-label></span><button type="button" class="btn small ghost" data-from-clear hidden>Remove</button></div>
+        <span class="muted small">${esc(e.file.name)}</span></div>`;
+      $('[data-name]', e.row).addEventListener('input', ev => { e.name = ev.target.value; e.touched = true; });
+      $('[data-from]', e.row).addEventListener('click', () => openChoose(e));
+      $('[data-from-clear]', e.row).addEventListener('click', () => setFrom(e, null));
+      rows.append(e.row);
+      paint(e);
+    }
+    async function loadChoose(q = '') {
+      grid.innerHTML = '<p class="muted">Loading…</p>';
+      try {
+        const data = await api('media.list', undefined, `&images=1&q=${encodeURIComponent(q)}`);
+        grid.innerHTML = data.items.length ? '' : '<p class="muted">Nothing found.</p>';
+        for (const m of data.items) {
+          const b = document.createElement('button');
+          b.type = 'button';
+          b.className = 'tile';
+          b.innerHTML = `<img src="${esc(m.thumb)}" alt="" loading="lazy"><span>${esc(m.alt || m.title)}</span>`;
+          b.addEventListener('click', () => {
+            if (target === 'all') entries.forEach(x => setFrom(x, m)); else setFrom(target, m);
+            closeChoose();
+          });
+          grid.append(b);
+        }
+      } catch (err) { grid.innerHTML = `<p class="err">${esc(err.message)}</p>`; }
+    }
+    function openChoose(t) {
+      target = t;
+      $('[data-up-choose-title]', upDialog).textContent = t === 'all' ? 'Copy details into every file from' : `Copy details into ${t.file.name} from`;
+      rows.hidden = true; choose.hidden = false;
+      const search = $('[data-up-search]', upDialog);
+      search.value = ''; search.focus();
+      loadChoose();
+    }
+    function closeChoose() { choose.hidden = true; rows.hidden = false; target = null; }
+    $('[data-up-search]', upDialog).oninput = debounce(ev => loadChoose(ev.target.value), 300);
+    // Enter in the search box searches; it must not submit (and close) the dialog.
+    $('[data-up-search]', upDialog).onkeydown = ev => { if (ev.key === 'Enter') { ev.preventDefault(); loadChoose(ev.target.value); } };
+    $('[data-up-choose-close]', upDialog).onclick = closeChoose;
+    $('[data-up-from-all]', upDialog).onclick = () => openChoose('all');
+    closeChoose();
+    return new Promise(resolve => {
+      upDialog.onclose = () => {
+        $$('.up-thumb img', rows).forEach(i => URL.revokeObjectURL(i.src));
+        resolve(upDialog.returnValue === 'ok' ? entries.map(e => ({ file: e.file, name: slugify(e.name) || slugify(e.file.name), from: e.from })) : null);
+      };
+      upDialog.returnValue = '';
+      upDialog.showModal();
+    });
+  }
+
+  /** Uploads each file with its chosen name and details source, one request each; returns the API's items. */
+  async function uploadEach(entries, progress) {
+    const out = [];
+    for (const [i, e] of entries.entries()) {
+      progress?.(i, entries.length, e);
+      const fd = new FormData();
+      fd.append('file', e.file, e.file.name);
+      if (e.name) fd.append('fileName', e.name);
+      if (e.from) fd.append('metaFrom', e.from.id);
+      fd.append('_csrf', window.DP.csrf);
+      try { out.push(...(await api('media.upload', fd)).items); }
+      catch (err) { out.push({ error: err.message, name: e.file.name }); }
+    }
+    return out;
+  }
+
+  /** "Saved as …" for files whose name had to be changed to stay unique. */
+  const renamedNote = (entries, items) => items.map((m, i) => (!m.error && entries[i]?.name && stemOf(m) !== entries[i].name) ? `${entries[i].name} was taken, saved as ${stemOf(m)}.` : '').filter(Boolean).join(' ');
 
   $$('[data-media-field]').forEach(field => {
     const input = $('input[type=hidden]', field);
@@ -518,11 +624,14 @@
 
     async function receive(files) {
       if (!files.length) return;
-      status.textContent = `Uploading ${files.length} file${files.length > 1 ? 's' : ''}, converting${lib.dataset.ai === '1' ? ' and describing' : ''}…`;
+      const entries = await askUpload(files);
+      if (!entries) return;
       try {
-        const res = await upload(files);
+        const res = await uploadEach(entries, (i, n, e) => {
+          status.textContent = `Uploading ${n > 1 ? `${i + 1} of ${n}` : 'the file'}, converting${e.from ? ' and copying its details' : (lib.dataset.ai === '1' ? ' and describing' : '')}…`;
+        });
         const bad = res.filter(i => i.error);
-        status.textContent = `${res.length - bad.length} added.` + (bad.length ? ' ' + bad.map(b => `${b.name}: ${b.error}`).join(' ') : '');
+        status.textContent = `${res.length - bad.length} added. ${renamedNote(entries, res)}` + (bad.length ? ' ' + bad.map(b => `${b.name}: ${b.error}`).join(' ') : '');
         page = 1; load();
       } catch (err) { status.textContent = err.message; }
     }
