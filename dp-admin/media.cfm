@@ -14,6 +14,7 @@ aiReady = app.llm.isConfigured();
   <div class="toolbar">
     <input type="search" placeholder="Search words, alt text and tags" aria-label="Search" data-media-search>
     <select data-media-tag aria-label="Tag"><option value="">All tags</option><cfloop array="#tags#" item="t"><option value="#ui.attr(t.tag)#">#ui.e(t.tag)# (#t.count#)</option></cfloop></select>
+    <label class="switch unused-switch" title="Only images no page, post or setting uses yet"><input type="checkbox" data-unused><span class="track"></span>Not used yet</label>
     <div class="view-toggle" role="group" aria-label="View">
       <button type="button" data-view="tiles" aria-pressed="true" title="Tiles"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="3.5" width="7" height="7" rx="1"/><rect x="13.5" y="3.5" width="7" height="7" rx="1"/><rect x="3.5" y="13.5" width="7" height="7" rx="1"/><rect x="13.5" y="13.5" width="7" height="7" rx="1"/></svg><span class="visually-hidden">Tiles</span></button>
       <button type="button" data-view="details" aria-pressed="false" title="Details"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="4" width="5" height="5" rx="1"/><rect x="3.5" y="15" width="5" height="5" rx="1"/><path d="M11.5 5.5h9M11.5 8h6M11.5 16.5h9M11.5 19h6"/></svg><span class="visually-hidden">Details</span></button>

@@ -26,7 +26,7 @@ try {
     switch (action) {
         case "media.list":
             ui.require("media");
-            r = app.media.list({ page: val(url.page ?: 1), perPage: 48, search: url.q ?: "", tag: url.tag ?: "", imagesOnly: (url.images ?: "") == "1" });
+            r = app.media.list({ page: val(url.page ?: 1), perPage: 48, search: url.q ?: "", tag: url.tag ?: "", imagesOnly: (url.images ?: "") == "1", unused: (url.unused ?: "") == "1" });
             out = { items: arrayMap(r.items, function(m) { return mediaJson(m); }), total: r.total, pages: r.pages };
             break;
         case "media.uses":

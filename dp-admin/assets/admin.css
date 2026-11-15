@@ -429,3 +429,7 @@ details[open] > summary { margin-bottom: .75rem; }
 .usage-count { font-size: .85rem; grid-column: 1; }
 .usage-acts { grid-column: 2; grid-row: 1 / span 2; display: flex; flex-wrap: wrap; justify-content: flex-end; gap: .4rem; }
 @media (max-width: 40rem) { .usage-list li { grid-template-columns: 1fr; } .usage-acts { grid-column: 1; grid-row: auto; justify-content: flex-start; } }
+
+/* "Not used yet": the switch in the media library, the image picker and the upload dialog's chooser. */
+.unused-switch { margin: 0; white-space: nowrap; font-size: .9rem; }
+.picker-upload { flex-wrap: wrap; }

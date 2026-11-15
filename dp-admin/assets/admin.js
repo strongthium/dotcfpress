@@ -61,6 +61,10 @@
 
   // ------------------------------------------------------------ the media picker
 
+  // The "Not used yet" switch each image browser has: only items no page, post or setting uses.
+  const unusedOn = box => !!box && !!$('[data-unused]', box)?.checked;
+  const unusedQs = box => unusedOn(box) ? '&unused=1' : '';
+
   const picker = $('#media-picker');
   let pickerResolve = null;
 
@@ -68,8 +72,8 @@
     const grid = $('[data-picker-grid]', picker);
     grid.innerHTML = '<p class="muted">Loading…</p>';
     try {
-      const data = await api('media.list', undefined, `&images=1&q=${encodeURIComponent(q)}`);
-      grid.innerHTML = data.items.length ? '' : '<p class="muted">No images yet. Upload one.</p>';
+      const data = await api('media.list', undefined, `&images=1&q=${encodeURIComponent(q)}${unusedQs(picker)}`);
+      grid.innerHTML = data.items.length ? '' : `<p class="muted">${unusedOn(picker) ? 'Every image is used somewhere.' : 'No images yet. Upload one.'}</p>`;
       for (const m of data.items) {
         const b = document.createElement('button');
         b.type = 'button';
@@ -93,6 +97,7 @@
   if (picker) {
     picker.addEventListener('close', () => { if (pickerResolve) { pickerResolve(null); pickerResolve = null; } });
     $('[data-picker-search]', picker).addEventListener('input', debounce(e => loadPicker(e.target.value), 300));
+    $('[data-unused]', picker)?.addEventListener('change', () => loadPicker($('[data-picker-search]', picker).value));
     $('[data-picker-upload]', picker).addEventListener('change', async e => {
       const status = $('[data-picker-status]', picker);
       const entries = await askUpload([...e.target.files]);
@@ -147,7 +152,7 @@
       e.row = document.createElement('div');
       e.row.className = 'up-row';
       const ext = (e.file.name.split('.').pop() || '').toLowerCase();
-      const thumb = e.file.type.startsWith('image/') ? `<img src="${URL.createObjectURL(e.file)}" alt="">` : esc(ext.toUpperCase());
+      const thumb = esc(ext.toUpperCase());
       e.row.innerHTML = `<div class="up-thumb">${thumb}</div><div class="up-fields">
         <label>File name<span class="up-name"><input data-name required pattern=".*[A-Za-z0-9].*" value="${esc(e.name)}" spellcheck="false"><span class="muted small">.${esc(ext === 'svg' || ext === 'pdf' || ext === 'gif' ? ext : 'webp')}</span></span></label>
         <div class="up-from"><button type="button" class="btn small" data-from>Copy details from…</button><span data-from-label></span><button type="button" class="btn small ghost" data-from-clear hidden>Remove</button></div>
@@ -157,11 +162,17 @@
       $('[data-from-clear]', e.row).addEventListener('click', () => setFrom(e, null));
       rows.append(e.row);
       paint(e);
+      // The preview is read in as a data: address: the site's Content-Security-Policy allows data: images, not blob:.
+      if (e.file.type.startsWith('image/') && e.file.size < 25 * 1048576) {
+        const reader = new FileReader();
+        reader.onload = () => { $('.up-thumb', e.row).innerHTML = `<img src="${esc(reader.result)}" alt="">`; };
+        reader.readAsDataURL(e.file);
+      }
     }
     async function loadChoose(q = '') {
       grid.innerHTML = '<p class="muted">Loading…</p>';
       try {
-        const data = await api('media.list', undefined, `&images=1&q=${encodeURIComponent(q)}`);
+        const data = await api('media.list', undefined, `&images=1&q=${encodeURIComponent(q)}${unusedQs(choose)}`);
         grid.innerHTML = data.items.length ? '' : '<p class="muted">Nothing found.</p>';
         for (const m of data.items) {
           const b = document.createElement('button');
@@ -186,6 +197,8 @@
     }
     function closeChoose() { choose.hidden = true; rows.hidden = false; target = null; }
     $('[data-up-search]', upDialog).oninput = debounce(ev => loadChoose(ev.target.value), 300);
+    const chooseUnused = $('[data-unused]', choose);
+    if (chooseUnused) chooseUnused.onchange = () => loadChoose($('[data-up-search]', upDialog).value);
     // Enter in the search box searches; it must not submit (and close) the dialog.
     $('[data-up-search]', upDialog).onkeydown = ev => { if (ev.key === 'Enter') { ev.preventDefault(); loadChoose(ev.target.value); } };
     $('[data-up-choose-close]', upDialog).onclick = closeChoose;
@@ -193,7 +206,6 @@
     closeChoose();
     return new Promise(resolve => {
       upDialog.onclose = () => {
-        $$('.up-thumb img', rows).forEach(i => URL.revokeObjectURL(i.src));
         resolve(upDialog.returnValue === 'ok' ? entries.map(e => ({ file: e.file, name: slugify(e.name) || slugify(e.file.name), from: e.from })) : null);
       };
       upDialog.returnValue = '';
@@ -640,9 +652,9 @@
     async function load() {
       const q = $('[data-media-search]', lib).value, tag = $('[data-media-tag]', lib).value;
       try {
-        const data = await api('media.list', undefined, `&page=${page}&q=${encodeURIComponent(q)}&tag=${encodeURIComponent(tag)}`);
+        const data = await api('media.list', undefined, `&page=${page}&q=${encodeURIComponent(q)}&tag=${encodeURIComponent(tag)}${unusedQs(lib)}`);
         items = data.items;
-        grid.innerHTML = items.length ? '' : '<p class="muted">Nothing found.</p>';
+        grid.innerHTML = items.length ? '' : `<p class="muted">${unusedOn(lib) ? 'Nothing here that is not used somewhere.' : 'Nothing found.'}</p>`;
         for (const m of items) {
           const el = document.createElement('div');
           el.className = 'mitem' + (current?.id === m.id ? ' selected' : '');
@@ -812,6 +824,7 @@
     zone.addEventListener('drop', e => receive([...e.dataTransfer.files]));
     $('[data-media-search]', lib).addEventListener('input', debounce(() => { page = 1; load(); }, 300));
     $('[data-media-tag]', lib).addEventListener('change', () => { page = 1; load(); });
+    $('[data-unused]', lib)?.addEventListener('change', () => { page = 1; load(); });
     load();
   }
 

@@ -56,7 +56,7 @@ component {
 
     /** {items, total, pages}; search looks in title, alt, description, tags, the uploaded name and the file name. */
     public struct function list(struct opts = {}) {
-        var o = { page: 1, perPage: 40, search: "", tag: "", imagesOnly: false };
+        var o = { page: 1, perPage: 40, search: "", tag: "", imagesOnly: false, unused: false };
         structAppend(o, arguments.opts, true);
         var where = [];
         var params = {};
@@ -66,6 +66,11 @@ component {
         }
         if (len(trim(o.tag))) { arrayAppend(where, "tags LIKE :tag"); params.tag = '%"' & lCase(trim(o.tag)) & '"%'; }
         if (o.imagesOnly) arrayAppend(where, "mime LIKE 'image/%'");
+        if (o.unused) {
+            // Not used yet: nothing (pages, posts, layouts, galleries, featured images, settings) refers to it.
+            var used = usedIds();
+            if (arrayLen(used)) arrayAppend(where, "id NOT IN (" & arrayToList(used) & ")");
+        }
         var w = arrayLen(where) ? " WHERE " & arrayToList(where, " AND ") : "";
         var total = val(variables.app.db.scalar("SELECT COUNT(*) FROM {media}" & w, params, 0));
         params.limit = { value: o.perPage, cfsqltype: "integer" };
@@ -388,6 +393,19 @@ component {
     }
 
     /** How many places use each item: {id: count}, counting pages, posts and projects of every status, and site settings. */
+    /** The ids of every item something uses: a page, post, layout, gallery, featured image or setting (whole numbers). */
+    public array function usedIds() {
+        var seen = {};
+        var index = usageIndex();
+        for (var id in index) {
+            var n = 0;
+            for (var p in index[id]) n += index[id][p];
+            if (n > 0 && val(id) > 0) seen[int(val(id))] = true;
+        }
+        for (var s in settingsRefs()) if (val(s.id) > 0) seen[int(val(s.id))] = true;
+        return structKeyArray(seen);
+    }
+
     public struct function usageCounts(required array ids) {
         var index = usageIndex();
         var settings = settingsRefs();
