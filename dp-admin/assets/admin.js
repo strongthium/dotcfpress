@@ -568,8 +568,74 @@
     const grid = $('[data-media-grid]', lib);
     const detail = $('[data-media-detail]', lib);
     const status = $('[data-upload-status]', lib);
+    const usageDialog = $('#usage-dialog');
+    const nameInput = $('[data-f-name]', detail);
+    const usesBtn = $('[data-detail-uses]', detail);
     let page = 1, current = null, items = [];
+    const uses = {}; // id -> how many places use it
     const kb = n => n > 1048576 ? `${(n / 1048576).toFixed(1)} MB` : `${Math.round(n / 1024)} KB`;
+    const plural = (n, one, many = one + 's') => `${n} ${n === 1 ? one : many}`;
+    const svg = d => `<svg class="ico" viewBox="0 0 24 24" aria-hidden="true">${d}</svg>`;
+    const ICON = {
+      info: svg('<circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7.6v.2"/>'),
+      trash: svg('<path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/>'),
+      link: svg('<path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"/>')
+    };
+    const byId = id => items.find(m => m.id === Number(id));
+
+    // ---- tiles or details (the choice is remembered in this browser)
+    const viewButtons = $$('[data-view]', lib);
+    function setView(v) {
+      const list = v === 'details';
+      grid.classList.toggle('is-list', list);
+      viewButtons.forEach(b => b.setAttribute('aria-pressed', String(b.dataset.view === (list ? 'details' : 'tiles'))));
+      try { localStorage.setItem('dp.mediaView', list ? 'details' : 'tiles'); } catch { /* private window */ }
+    }
+    viewButtons.forEach(b => b.addEventListener('click', () => setView(b.dataset.view)));
+    try { setView(localStorage.getItem('dp.mediaView') || 'tiles'); } catch { setView('tiles'); }
+
+    function itemHtml(m) {
+      const img = m.mime.startsWith('image/') ? `<img src="${esc(m.thumb)}" alt="" loading="lazy">` : `<span class="file-icon">${esc(m.format.toUpperCase())}</span>`;
+      const dims = m.width ? `${m.width}×${m.height} · ` : '';
+      return `<button type="button" class="mitem-main" data-act="select" aria-pressed="${current?.id === m.id}">
+          <span class="mitem-img">${img}</span>
+          <span class="mitem-text">
+            <span class="mitem-name">${esc(m.name)}</span>
+            <span class="mitem-alt">${esc(m.alt || m.title)}</span>
+            <span class="mitem-meta">${dims}${esc(m.format.toUpperCase())} · ${kb(m.bytes)} · ${esc(m.created)}</span>
+          </span>
+        </button>
+        ${m.alt ? '' : '<em class="no-alt" title="No alternative text">!</em>'}
+        <button type="button" class="mitem-uses" data-act="uses" title="Where it is used">${ICON.link}<span data-n>…</span><span class="mitem-uses-label"></span></button>
+        <span class="mitem-acts">
+          <button type="button" class="ico-btn" data-act="info" title="Details" aria-label="Details of ${esc(m.name)}">${ICON.info}</button>
+          <button type="button" class="ico-btn danger" data-act="delete" title="Delete" aria-label="Delete ${esc(m.name)}">${ICON.trash}</button>
+        </span>`;
+    }
+
+    function paintUses(id) {
+      const n = uses[id];
+      const el = $(`.mitem[data-id="${id}"] .mitem-uses`, grid);
+      if (el && n !== undefined) {
+        $('[data-n]', el).textContent = n;
+        $('.mitem-uses-label', el).textContent = n === 1 ? ' place' : ' places';
+        el.classList.toggle('has', n > 0);
+        el.title = n ? `Used in ${plural(n, 'place')}: see where` : 'Not used on any page or in settings';
+      }
+      if (current?.id === id && n !== undefined) {
+        usesBtn.hidden = false;
+        usesBtn.innerHTML = `${ICON.link} ${n ? `Used in ${plural(n, 'place')}` : 'Not used anywhere'}`;
+      }
+    }
+
+    async function loadUses(ids) {
+      if (!ids.length) return;
+      try {
+        const data = await api('media.uses', undefined, `&ids=${ids.join(',')}`);
+        for (const [id, n] of Object.entries(data.counts)) uses[id] = Number(n);
+        ids.forEach(paintUses);
+      } catch { /* the counters stay as they are */ }
+    }
 
     async function load() {
       const q = $('[data-media-search]', lib).value, tag = $('[data-media-tag]', lib).value;
@@ -578,35 +644,140 @@
         items = data.items;
         grid.innerHTML = items.length ? '' : '<p class="muted">Nothing found.</p>';
         for (const m of items) {
-          const b = document.createElement('button');
-          b.type = 'button';
-          b.className = 'tile' + (current?.id === m.id ? ' selected' : '');
-          b.innerHTML = m.mime.startsWith('image/') ? `<img src="${esc(m.thumb)}" alt="" loading="lazy">` : `<span class="file-icon">${esc(m.format.toUpperCase())}</span>`;
-          b.innerHTML += `<span>${esc(m.alt || m.title)}</span>${m.alt ? '' : '<em class="no-alt" title="No alternative text">!</em>'}`;
-          b.addEventListener('click', () => show(m));
-          grid.append(b);
+          const el = document.createElement('div');
+          el.className = 'mitem' + (current?.id === m.id ? ' selected' : '');
+          el.dataset.id = m.id;
+          el.innerHTML = itemHtml(m);
+          grid.append(el);
+          paintUses(m.id);
         }
         const pager = $('[data-media-pager]', lib);
         pager.innerHTML = data.pages > 1 ? `<button class="btn small ghost" ${page <= 1 ? 'disabled' : ''} data-p="-1">Previous</button><span>Page ${page} of ${data.pages}</span><button class="btn small ghost" ${page >= data.pages ? 'disabled' : ''} data-p="1">Next</button>` : '';
         $$('[data-p]', pager).forEach(b => b.addEventListener('click', () => { page += Number(b.dataset.p); load(); }));
+        loadUses(items.map(m => m.id));
       } catch (err) { grid.innerHTML = `<p class="err">${esc(err.message)}</p>`; }
     }
 
-    function show(m) {
-      current = m;
-      detail.hidden = false;
-      $('[data-detail-preview]', detail).innerHTML = m.mime.startsWith('image/') ? `<img src="${esc(m.url)}" alt="">` : `<a href="${esc(m.url)}" target="_blank">${esc(m.originalName)}</a>`;
-      const saved = m.sourceBytes ? Math.max(0, Math.round((1 - m.bytes / m.sourceBytes) * 100)) : 0;
-      $('[data-detail-info]', detail).textContent = `${m.originalName} · ${m.width}×${m.height} · ${m.format.toUpperCase()} ${kb(m.bytes)} (uploaded ${kb(m.sourceBytes)}${saved ? `, ${saved}% smaller` : ''}) · ${m.variants} files · ${m.created}${m.describedBy === 'ai' ? ' · described by the AI' : ''}`;
-      for (const input of $$('[data-f]', detail)) input.value = input.dataset.f === 'tags' ? (m.tags || []).join(', ') : (m[input.dataset.f] ?? '');
-      $$('.tile', grid).forEach(t => t.classList.remove('selected'));
-      detail.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+    function markSelected() {
+      $$('.mitem', grid).forEach(t => {
+        const on = current?.id === Number(t.dataset.id);
+        t.classList.toggle('selected', on);
+        $('.mitem-main', t)?.setAttribute('aria-pressed', String(on));
+      });
     }
 
-    $('[data-detail-save]', detail).addEventListener('click', async () => {
+    function show(m, scroll = true) {
+      current = m;
+      detail.hidden = false;
+      $('[data-detail-preview]', detail).innerHTML = m.mime.startsWith('image/') ? `<img src="${esc(m.url)}" alt="">` : `<a href="${esc(m.url)}" target="_blank">${esc(m.name)}</a>`;
+      const saved = m.sourceBytes ? Math.max(0, Math.round((1 - m.bytes / m.sourceBytes) * 100)) : 0;
+      $('[data-detail-info]', detail).textContent = `Uploaded as ${m.originalName} · ${m.width}×${m.height} · ${m.format.toUpperCase()} ${kb(m.bytes)} (uploaded ${kb(m.sourceBytes)}${saved ? `, ${saved}% smaller` : ''}) · ${plural(m.variants, 'file')} · ${m.created}${m.describedBy === 'ai' ? ' · described by the AI' : ''}`;
+      for (const input of $$('[data-f]', detail)) input.value = input.dataset.f === 'tags' ? (m.tags || []).join(', ') : (m[input.dataset.f] ?? '');
+      nameInput.value = m.stem;
+      $('[data-name-ext]', detail).textContent = m.name.startsWith(m.stem) ? m.name.slice(m.stem.length) : '';
+      usesBtn.hidden = true;
+      paintUses(m.id);
+      markSelected();
+      if (scroll) detail.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+    }
+
+    async function remove(m) {
+      const n = uses[m.id];
+      if (!confirm(`Delete ${m.name} and all its sizes?` + (n ? ` It is used in ${plural(n, 'place')}, which will lose it.` : ''))) return;
+      try {
+        await api('media.delete', { id: m.id });
+        if (current?.id === m.id) { detail.hidden = true; current = null; }
+        toast('Deleted.');
+        load();
+      } catch (err) { toast(err.message, 'bad'); }
+    }
+
+    // One listener for every item: select, details, delete, where it is used.
+    grid.addEventListener('click', e => {
+      const b = e.target.closest('[data-act]');
+      const m = b && byId(b.closest('.mitem')?.dataset.id);
+      if (!m) return;
+      if (b.dataset.act === 'select' || b.dataset.act === 'info') show(m);
+      else if (b.dataset.act === 'delete') remove(m);
+      else if (b.dataset.act === 'uses') openUsage(m);
+    });
+
+    // ---- where an item is used: open the page, or put another image in its place on that page
+    let usageItem = null;
+    async function openUsage(m) {
+      usageItem = m;
+      const head = $('[data-usage-head]', usageDialog), body = $('[data-usage-body]', usageDialog);
+      head.innerHTML = `${m.mime.startsWith('image/') ? `<img src="${esc(m.thumb)}" alt="">` : ''}<div><strong>${esc(m.name)}</strong><br><span class="muted small">${esc(m.alt || m.title)}</span></div>`;
+      body.innerHTML = '<p class="muted">Looking through the pages…</p>';
+      if (!usageDialog.open) usageDialog.showModal();
+      try {
+        const u = await api('media.usage', undefined, `&id=${m.id}`);
+        uses[m.id] = u.total;
+        paintUses(m.id);
+        if (!u.posts.length && !u.settings.length) { body.innerHTML = '<p>No page, post or setting uses it.</p>'; return; }
+        const cap = s => s ? s[0].toUpperCase() + s.slice(1) : '';
+        let html = '';
+        if (u.posts.length) {
+          html += '<ul class="usage-list">' + u.posts.map(p => `<li>
+              <div class="usage-what"><a class="usage-title" href="edit.cfm?id=${p.id}">${esc(p.title)}</a>
+                <span class="muted small">${esc(cap(p.type))} · ${esc(cap(p.status))}</span></div>
+              <span class="usage-count">${plural(p.count, 'time')}${p.featured ? ' <span class="muted small">(featured image included)</span>' : ''}</span>
+              <div class="usage-acts">
+                <a class="btn small" href="edit.cfm?id=${p.id}">Edit</a>
+                ${p.path ? `<a class="btn small ghost" href="${esc((window.DP.siteUrl || '') + p.path)}" target="_blank" rel="noopener">View</a>` : ''}
+                <button type="button" class="btn small" data-swap="${p.id}" data-title="${esc(p.title)}" data-count="${p.count}">Swap image…</button>
+              </div></li>`).join('') + '</ul>';
+        }
+        if (u.settings.length) {
+          html += '<h3>Site settings</h3><ul class="usage-list">' + u.settings.map(s => `<li><div class="usage-what">${esc(s.label)}</div><div class="usage-acts"><a class="btn small" href="${esc(s.link)}">Open</a></div></li>`).join('') + '</ul>';
+        }
+        body.innerHTML = html;
+      } catch (err) { body.innerHTML = `<p class="err">${esc(err.message)}</p>`; }
+    }
+    if (usageDialog) {
+      $('[data-usage-close]', usageDialog).addEventListener('click', () => usageDialog.close());
+      $('[data-usage-body]', usageDialog).addEventListener('click', async e => {
+        const b = e.target.closest('[data-swap]');
+        if (!b || !usageItem) return;
+        const from = usageItem;
+        const to = await pickImage();
+        if (!to || to.id === from.id) return;
+        const n = Number(b.dataset.count);
+        if (!confirm(`Put “${to.alt || to.title || to.name}” in place of this image ${n === 1 ? 'where it appears' : `in all ${n} places it appears`} on “${b.dataset.title}”? The page is saved with the change.`)) return;
+        b.disabled = true; b.textContent = 'Swapping…';
+        try {
+          const r = await api('media.swap', { postId: Number(b.dataset.swap), from: from.id, to: to.id });
+          toast(`Swapped in ${plural(r.replaced, 'place')} on ${b.dataset.title}.` + (r.left ? ` ${r.left} could not be changed.` : ''), r.left ? 'bad' : 'good');
+          delete uses[to.id];
+          await openUsage(from);
+          loadUses(items.map(m => m.id));
+        } catch (err) { toast(err.message, 'bad'); b.disabled = false; b.textContent = 'Swap image…'; }
+      });
+    }
+    usesBtn.addEventListener('click', () => { if (current) openUsage(current); });
+
+    $('[data-detail-save]', detail).addEventListener('click', async e => {
+      const btn = e.currentTarget;
       const body = { id: current.id };
       for (const input of $$('[data-f]', detail)) body[input.dataset.f] = input.value;
-      try { show(await api('media.update', body)); toast('Saved.'); load(); } catch (err) { toast(err.message, 'bad'); }
+      const wanted = slugify(nameInput.value);
+      if (!wanted) { toast('Give the file a name with some letters or numbers.', 'bad'); nameInput.focus(); return; }
+      btn.disabled = true;
+      try {
+        let note = '';
+        if (wanted !== current.stem) {
+          btn.textContent = 'Renaming…';
+          const r = await api('media.rename', { id: current.id, name: wanted });
+          if (r.changed) {
+            note = ` Renamed to ${r.stem}${r.stem !== wanted ? ` (${wanted} was taken)` : ''}` + (r.posts ? `, and updated ${plural(r.posts, 'page')} that show it.` : '.');
+          }
+        }
+        btn.textContent = 'Saving…';
+        show(await api('media.update', body), false);
+        toast('Saved.' + note);
+        load();
+      } catch (err) { toast(err.message, 'bad'); }
+      btn.disabled = false; btn.textContent = 'Save';
     });
     $('[data-detail-describe]', detail)?.addEventListener('click', async e => {
       const b = e.currentTarget; b.disabled = true; b.textContent = 'Looking…';
@@ -617,10 +788,7 @@
       await navigator.clipboard.writeText(window.DP.siteUrl + current.url);
       toast('Address copied.');
     });
-    $('[data-detail-delete]', detail).addEventListener('click', async () => {
-      if (!confirm('Delete this file and all its sizes? Pages that show it will lose it.')) return;
-      try { await api('media.delete', { id: current.id }); detail.hidden = true; current = null; toast('Deleted.'); load(); } catch (err) { toast(err.message, 'bad'); }
-    });
+    $('[data-detail-delete]', detail).addEventListener('click', () => { if (current) remove(current); });
 
     async function receive(files) {
       if (!files.length) return;

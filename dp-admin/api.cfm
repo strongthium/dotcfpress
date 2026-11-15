@@ -17,7 +17,7 @@ function mediaJson(required struct m) {
         id: m.id, title: m.title, alt: m.alt, caption: m.caption, description: m.description, tags: app.media.tagsOf(m),
         mime: m.mime, format: m.format, width: m.width, height: m.height, bytes: m.bytes, sourceBytes: m.source_bytes,
         thumb: app.media.fileUrl(m, 320), url: app.media.fileUrl(m), shareUrl: app.media.shareUrl(m), describedBy: m.described_by,
-        originalName: m.original_name, created: ui.when(m.created_at),
+        originalName: m.original_name, created: ui.when(m.created_at), name: listLast(m.file, "/"), stem: app.media.stemOf(m),
         variants: isStruct(m.variants) ? arrayLen(m.variants.webp ?: []) + (structKeyExists(m.variants, "fallback") ? 1 : 0) : 1
     };
 }
@@ -28,6 +28,28 @@ try {
             ui.require("media");
             r = app.media.list({ page: val(url.page ?: 1), perPage: 48, search: url.q ?: "", tag: url.tag ?: "", imagesOnly: (url.images ?: "") == "1" });
             out = { items: arrayMap(r.items, function(m) { return mediaJson(m); }), total: r.total, pages: r.pages };
+            break;
+        case "media.uses":
+            // How many places use each item (the library's counters, fetched after the grid shows).
+            ui.require("media");
+            ids = [];
+            for (n in listToArray(url.ids ?: "")) if (val(n) > 0 && arrayLen(ids) < 200) arrayAppend(ids, int(val(n)));
+            out = { counts: app.media.usageCounts(ids) };
+            break;
+        case "media.usage":
+            ui.require("media");
+            out = app.media.usage(val(url.id ?: 0));
+            break;
+        case "media.swap":
+            // Another image everywhere one page shows this one.
+            ui.require("media");
+            ui.require("posts");
+            out = app.media.swapInPost(val(body.postId ?: 0), val(body.from ?: 0), val(body.to ?: 0));
+            break;
+        case "media.rename":
+            ui.require("media");
+            res = app.media.rename(val(body.id ?: 0), left(trim(body.name ?: ""), 120));
+            out = { item: mediaJson(app.media.get(val(body.id ?: 0))), changed: res.changed, stem: res.stem, files: res.files, posts: res.posts };
             break;
         case "media.upload":
             ui.require("media");

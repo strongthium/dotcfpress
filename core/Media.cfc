@@ -54,14 +54,14 @@ component {
         return out;
     }
 
-    /** {items, total, pages}; search looks in title, alt, description, tags and the file name. */
+    /** {items, total, pages}; search looks in title, alt, description, tags, the uploaded name and the file name. */
     public struct function list(struct opts = {}) {
         var o = { page: 1, perPage: 40, search: "", tag: "", imagesOnly: false };
         structAppend(o, arguments.opts, true);
         var where = [];
         var params = {};
         if (len(trim(o.search))) {
-            arrayAppend(where, "(title LIKE :q OR alt LIKE :q OR description LIKE :q OR tags LIKE :q OR original_name LIKE :q)");
+            arrayAppend(where, "(title LIKE :q OR alt LIKE :q OR description LIKE :q OR tags LIKE :q OR original_name LIKE :q OR file LIKE :q)");
             params.q = "%" & trim(o.search) & "%";
         }
         if (len(trim(o.tag))) { arrayAppend(where, "tags LIKE :tag"); params.tag = '%"' & lCase(trim(o.tag)) & '"%'; }
@@ -173,20 +173,21 @@ component {
      * looks at every item's files and at the files in the folder (so a leftover file isn't overwritten either); a name
      * taken by one item's sizes (name-640.webp…) counts as taken.
      */
-    public string function uniqueStem(required string name, required string dir) {
+    public string function uniqueStem(required string name, required string dir, numeric exceptId = 0) {
         var base = variables.app.util.slugify(arguments.name, 60);
         var stem = base;
         var n = 2;
-        while (stemTaken(stem, arguments.dir)) {
+        while (stemTaken(stem, arguments.dir, arguments.exceptId)) {
             stem = base & "-" & n;
             n++;
         }
         return stem;
     }
 
-    private boolean function stemTaken(required string stem, required string dir) {
+    private boolean function stemTaken(required string stem, required string dir, numeric exceptId = 0) {
         var pattern = "^" & arguments.stem & "(-[0-9]{2,4}|-original)?\.[a-z0-9]+$";
-        for (var r in variables.app.db.rows("SELECT file, variants FROM {media} WHERE file LIKE :p OR variants LIKE :p", { p: "%/" & arguments.stem & "%" })) {
+        for (var r in variables.app.db.rows("SELECT file, variants FROM {media} WHERE (file LIKE :p OR variants LIKE :p) AND id <> :x",
+            { p: "%/" & arguments.stem & "%", x: { value: arguments.exceptId, cfsqltype: "integer" } })) {
             for (var f in reMatch("[^/""\\]+\.[a-z0-9]+", r.file & " " & (r.variants ?: ""))) if (reFind(pattern, f)) return true;
         }
         if (directoryExists(arguments.dir)) {
@@ -359,6 +360,449 @@ component {
         }
         variables.app.db.delete("media", arguments.id);
         variables.app.db.query("UPDATE {posts} SET featured_media_id = 0 WHERE featured_media_id = :id", { id: { value: arguments.id, cfsqltype: "integer" } });
+    }
+
+    // ---------------------------------------------------------------- where an item is used, swapping it, renaming it
+
+    /** Every file of an item, relative to the site ("uploads/2026/11/name-640.webp"), the main file first. */
+    public array function filesOf(required struct media) {
+        var files = [arguments.media.file];
+        var v = arguments.media.variants;
+        if (isStruct(v)) {
+            for (var x in v.webp ?: []) if (!arrayFind(files, x.file)) arrayAppend(files, x.file);
+            if (structKeyExists(v, "fallback")) {
+                if (!arrayFind(files, v.fallback.file)) arrayAppend(files, v.fallback.file);
+                if (len(v.fallback.original ?: "") && !arrayFind(files, v.fallback.original)) arrayAppend(files, v.fallback.original);
+            }
+        }
+        return files;
+    }
+
+    /** The name an item's files share, without the folder, the size (-640) and the extension. */
+    public string function stemOf(required struct media) {
+        var v = arguments.media.variants;
+        var hasFallback = isStruct(v) && structKeyExists(v, "fallback");
+        var base = reReplaceNoCase(listLast(hasFallback ? v.fallback.file : arguments.media.file, "/"), "\.[a-z0-9]+$", "", "one");
+        if (!hasFallback && isStruct(v) && arrayLen(v.webp ?: [])) base = reReplace(base, "-[0-9]{2,4}$", "", "one");
+        return base;
+    }
+
+    /** How many places use each item: {id: count}, counting pages, posts and projects of every status, and site settings. */
+    public struct function usageCounts(required array ids) {
+        var index = usageIndex();
+        var settings = settingsRefs();
+        var out = {};
+        for (var id in arguments.ids) {
+            var n = 0;
+            if (structKeyExists(index, id)) for (var p in index[id]) n += index[id][p];
+            for (var s in settings) if (s.id == id) n++;
+            out[id] = n;
+        }
+        return out;
+    }
+
+    /**
+     * Where an item is used: { posts: [{id, title, type, status, count, featured, path}], settings: [{label, link}], total }.
+     * count is how many times the page shows it (its HTML or layout, its gallery, its featured image).
+     */
+    public struct function usage(required numeric id) {
+        var app = variables.app;
+        var index = usageIndex();
+        var hits = index[arguments.id] ?: {};
+        var postIds = structKeyArray(hits);
+        app.content.preloadPosts(postIds);
+        var posts = [];
+        var total = 0;
+        for (var pid in postIds) {
+            var p = app.content.getPost(val(pid));
+            if (isNull(p)) continue;
+            total += hits[pid];
+            arrayAppend(posts, { id: p.id, title: len(trim(p.title)) ? p.title : "(no title)", type: p.type, status: p.status, count: hits[pid],
+                featured: p.featured_media_id == arguments.id, path: p.status == "published" ? app.router.postPath(p) : "" });
+        }
+        arraySort(posts, function(a, b) { return compareNoCase(a.title, b.title); });
+        var settings = [];
+        for (var s in settingsRefs()) if (s.id == arguments.id) { arrayAppend(settings, { label: s.label, link: s.link }); total++; }
+        return { posts: posts, settings: settings, total: total };
+    }
+
+    /**
+     * Puts another image (toId) everywhere one page shows fromId: its HTML or layout (the image, its alt text, size and
+     * address), [gallery]/[image] shortcodes, its gallery and featured image. Saved like an edit. Returns {replaced, left}.
+     */
+    public struct function swapInPost(required numeric postId, required numeric fromId, required numeric toId) {
+        var app = variables.app;
+        var p = app.content.getPost(arguments.postId);
+        var from = get(arguments.fromId);
+        var to = get(arguments.toId);
+        if (isNull(p)) throw(type = "DotCFPress.Invalid", message = "That page no longer exists.");
+        if (isNull(from) || isNull(to)) throw(type = "DotCFPress.Invalid", message = "That image no longer exists.");
+        if (left(to.mime, 6) != "image/") throw(type = "DotCFPress.Invalid", message = "Choose an image to put in its place.");
+        var byFile = filesIndex();
+        var refs = refsInPost(p, byFile);
+        var before = refs[from.id] ?: 0;
+        if (from.id == to.id || before == 0) return { replaced: 0, left: before };
+        var pairs = pathPairs(from, to);
+        var input = { id: p.id };
+        var layout = app.blocks.parse(p.blocks ?: "");
+        if (!isNull(layout) && arrayLen(layout.sections)) {
+            input.blocks = swapInNode(layout, from, to, pairs);
+        } else {
+            var html = swapInHtml(p.content ?: "", from, to, pairs);
+            if (html != (p.content ?: "")) input.content = html;
+        }
+        var metaText = p.meta ?: "";
+        var meta = app.util.fromJson(metaText, {});
+        if (isStruct(meta) && structKeyExists(meta, "gallery")) {
+            var gallery = isArray(meta.gallery) ? meta.gallery : app.util.splitList(meta.gallery);
+            var changed = false;
+            for (var i = 1; i <= arrayLen(gallery); i++) if (val(gallery[i]) == from.id) { gallery[i] = to.id; changed = true; }
+            if (changed) { meta.gallery = gallery; metaText = serializeJSON(meta); }
+        }
+        metaText = mapPaths(metaText, pairs);
+        if (metaText != (p.meta ?: "")) input.meta = metaText;
+        if (p.featured_media_id == from.id) input.featured_media_id = to.id;
+        app.content.save(input);
+        structDelete(app.db.cache("posts"), int(p.id));
+        forgetUsage();
+        var refsAfter = refsInPost(app.content.getPost(p.id), byFile);
+        var after = refsAfter[from.id] ?: 0;
+        return { replaced: before - after, left: after };
+    }
+
+    /**
+     * Gives an item's files a new name (made unique, as at upload) in the same folder, and updates every reference: its
+     * row, every page's HTML, layout and fields, and site settings. The old addresses redirect (301) to the new ones.
+     * Returns {stem, changed, files, posts}.
+     */
+    public struct function rename(required numeric id, required string name) {
+        var app = variables.app;
+        var m = get(arguments.id);
+        if (isNull(m)) throw(type = "DotCFPress.Invalid", message = "That file no longer exists.");
+        var oldStem = stemOf(m);
+        var wanted = app.util.slugify(reReplaceNoCase(trim(arguments.name), "\.(jpe?g|png|webp|gif|svg|pdf)$", "", "one"), 60);
+        if (!len(wanted)) throw(type = "DotCFPress.Invalid", message = "Give the file a name with some letters or numbers.");
+        if (wanted == oldStem) return { stem: oldStem, changed: false, files: 0, posts: 0 };
+        var dirRel = reReplace(m.file, "[^/]+$", "", "one");
+        var stem = uniqueStem(wanted, app.path(dirRel), m.id);
+        if (stem == oldStem) return { stem: oldStem, changed: false, files: 0, posts: 0 };
+
+        var pairs = [];
+        for (var f in filesOf(m)) {
+            var base = listLast(f, "/");
+            if (left(base, len(oldStem)) != oldStem || reReplace(f, "[^/]+$", "", "one") != dirRel)
+                throw(type = "DotCFPress.Invalid", message = "#base# isn't named like this item's other files, so it can't be renamed safely.");
+            arrayAppend(pairs, { from: f, to: dirRel & stem & mid(base, len(oldStem) + 1, len(base)) });
+        }
+        for (var pc in pairs) if (fileExists(app.path(pc.to))) throw(type = "DotCFPress.Invalid", message = "#listLast(pc.to, '/')# already exists.");
+
+        var moved = [];
+        var postsChanged = 0;
+        var self = this;
+        try {
+            for (var pm in pairs) {
+                if (fileExists(app.path(pm.from))) {
+                    fileMove(app.path(pm.from), app.path(pm.to));
+                    arrayAppend(moved, pm);
+                }
+            }
+            var likeRaw = "%" & dirRel & oldStem & "%";
+            var likeEsc = "%" & replace(dirRel, "/", "\/", "all") & oldStem & "%";
+            postsChanged = app.db.atomic(function() {
+                var n = 0;
+                var row = app.db.row("SELECT file, variants FROM {media} WHERE id = :id", { id: { value: m.id, cfsqltype: "integer" } });
+                app.db.update("media", m.id, { file: self.mapPaths(row.file, pairs), variants: self.mapPaths(row.variants ?: "", pairs) });
+                for (var p in app.db.rows("SELECT id, content, blocks, meta FROM {posts} WHERE content LIKE :p OR blocks LIKE :p OR meta LIKE :p OR blocks LIKE :e OR meta LIKE :e",
+                    { p: likeRaw, e: likeEsc })) {
+                    var data = {};
+                    for (var col in ["content", "blocks", "meta"]) {
+                        var was = p[col] ?: "";
+                        var now = self.mapPaths(was, pairs);
+                        if (now != was) data[col] = now;
+                    }
+                    if (structCount(data)) { app.db.update("posts", p.id, data); n++; }
+                }
+                for (var o in app.db.rows("SELECT name FROM {options} WHERE value LIKE :p OR value LIKE :e", { p: likeRaw, e: likeEsc })) {
+                    var group = app.options.get(o.name, "");
+                    if (!isStruct(group) && !isArray(group)) continue;
+                    var text = serializeJSON(group);
+                    var mapped = self.mapPaths(text, pairs);
+                    if (mapped != text) app.options.set(o.name, deserializeJSON(mapped));
+                }
+                for (var pd in pairs) app.content.addRedirect("/" & pd.from, "/" & pd.to, 301);
+                return n;
+            });
+        } catch (any e) {
+            for (var pb in moved) {
+                try { fileMove(app.path(pb.to), app.path(pb.from)); } catch (any ignored) {}
+            }
+            rethrow;
+        }
+        structDelete(app.db.cache("media"), int(m.id));
+        forgetUsage();
+        structClear(app.db.cache("posts"));
+        return { stem: stem, changed: true, files: arrayLen(pairs), posts: postsChanged };
+    }
+
+    /** Text with each pair's "from" path replaced by its "to" path (also as JSON writes it, with \/). */
+    public string function mapPaths(required string text, required array pairs) {
+        var out = arguments.text;
+        if (!len(out) || !findNoCase("uploads", out)) return out;
+        for (var pr in arguments.pairs) {
+            out = replace(out, pr.from, pr.to, "all");
+            out = replace(out, replace(pr.from, "/", "\/", "all"), replace(pr.to, "/", "\/", "all"), "all");
+        }
+        return out;
+    }
+
+    /**
+     * {mediaId: {postId: count}} for the whole site. Reading every page takes a moment, so the result is kept (for the
+     * application) until a page or the library changes: saved, added or deleted pages and items, a rename or a swap.
+     */
+    private struct function usageIndex() {
+        var cache = variables.app.db.cache("mediaUsage");
+        if (structKeyExists(cache, "index")) return cache.index;
+        var key = usageKey();
+        var shared = application.dpMediaUsage ?: {};
+        if (isStruct(shared) && (shared.key ?: "") == key) {
+            cache.files = shared.files;
+            cache.index = shared.index;
+            return cache.index;
+        }
+        var byFile = filesIndex();
+        var index = {};
+        for (var p in variables.app.db.rows("SELECT id, content, blocks, meta, featured_media_id FROM {posts}")) {
+            var counts = refsInPost(p, byFile);
+            for (var id in counts) {
+                if (!structKeyExists(index, id)) index[id] = {};
+                index[id][p.id] = counts[id];
+            }
+        }
+        cache.index = index;
+        application.dpMediaUsage = { key: key, index: index, files: byFile };
+        return index;
+    }
+
+    private string function usageKey() {
+        var p = variables.app.db.row("SELECT COUNT(*) AS n, MAX(id) AS m, MAX(updated_at) AS u FROM {posts}");
+        var m = variables.app.db.row("SELECT COUNT(*) AS n, MAX(id) AS m FROM {media}");
+        var gen = application.dpMediaUsageGen ?: 0;
+        return p.n & "|" & p.m & "|" & p.u & "|" & m.n & "|" & m.m & "|" & gen;
+    }
+
+    /** Pages or files changed in a way the counts can't see from dates: they are worked out again. */
+    private void function forgetUsage() {
+        application.dpMediaUsageGen = (application.dpMediaUsageGen ?: 0) + 1;
+        structClear(variables.app.db.cache("mediaUsage"));
+    }
+
+    /** {file path: media id} for every file of every item, so an <img> without data-media-id is counted too. */
+    private struct function filesIndex() {
+        var cache = variables.app.db.cache("mediaUsage");
+        if (structKeyExists(cache, "files")) return cache.files;
+        var byFile = {};
+        for (var r in variables.app.db.rows("SELECT id, file, variants FROM {media}")) {
+            r.variants = variables.app.util.fromJson(r.variants, {});
+            for (var f in filesOf(r)) byFile[f] = r.id;
+        }
+        cache.files = byFile;
+        return byFile;
+    }
+
+    /** {mediaId: count} for one post. A layout makes the post's HTML, so a post with one is read from its layout only. */
+    private struct function refsInPost(required struct post, required struct byFile) {
+        var counts = {};
+        var layout = variables.app.blocks.parse(arguments.post.blocks ?: "");
+        if (!isNull(layout) && arrayLen(layout.sections)) refsInNode(layout, counts, arguments.byFile);
+        else refsInHtml(arguments.post.content ?: "", counts, arguments.byFile);
+        var meta = variables.app.util.fromJson(arguments.post.meta ?: "", {});
+        if (isStruct(meta) && structKeyExists(meta, "gallery")) {
+            for (var g in (isArray(meta.gallery) ? meta.gallery : variables.app.util.splitList(meta.gallery))) bump(counts, g);
+        }
+        bump(counts, arguments.post.featured_media_id ?: 0);
+        return counts;
+    }
+
+    private void function refsInNode(required any node, required struct counts, required struct byFile) {
+        if (isStruct(arguments.node)) {
+            for (var k in arguments.node) {
+                if (!structKeyExists(arguments.node, k) || isNull(arguments.node[k])) continue;
+                var v = arguments.node[k];
+                if (listFindNoCase("mediaId,bgImage,imageId", k) && isSimpleValue(v)) bump(arguments.counts, v);
+                else if (k == "mediaIds") { for (var i in idList(v)) bump(arguments.counts, i); }
+                else if (isSimpleValue(v)) { if (findNoCase("<img", v) || findNoCase("[gallery", v) || findNoCase("[image", v)) refsInHtml(v, arguments.counts, arguments.byFile); }
+                else refsInNode(v, arguments.counts, arguments.byFile);
+            }
+        } else if (isArray(arguments.node)) {
+            for (var x in arguments.node) if (!isNull(x)) refsInNode(x, arguments.counts, arguments.byFile);
+        }
+    }
+
+    private void function refsInHtml(required string html, required struct counts, required struct byFile) {
+        for (var tag in reMatchNoCase("<img\b[^>]*>", arguments.html)) {
+            if (reFindNoCase("\bdata-media-id=""\d+""", tag)) bump(arguments.counts, reReplaceNoCase(tag, "^[\s\S]*\bdata-media-id=""(\d+)""[\s\S]*$", "\1"));
+            else if (reFindNoCase("\bsrc=""", tag)) {
+                var src = reReplaceNoCase(reReplaceNoCase(tag, "^[\s\S]*\bsrc=""([^""]*)""[\s\S]*$", "\1"), "^(https?://[^/]+)?/+", "");
+                src = listFirst(src, "?##");
+                if (len(src) && structKeyExists(arguments.byFile, src)) bump(arguments.counts, arguments.byFile[src]);
+            }
+        }
+        for (var sc in reMatchNoCase("\[(gallery|image)\b[^\]]*\]", arguments.html)) {
+            for (var i in idList(shortcodeIds(sc))) bump(arguments.counts, i);
+        }
+    }
+
+    /** The ids="4,5" of a [gallery] or id="4" of an [image] shortcode. */
+    private string function shortcodeIds(required string sc) {
+        if (!reFindNoCase("\bids?=""[^""]*""", arguments.sc)) return "";
+        return reReplaceNoCase(arguments.sc, "^[\s\S]*\bids?=""([^""]*)""[\s\S]*$", "\1");
+    }
+
+    private array function idList(required any v) {
+        if (isArray(arguments.v)) return arguments.v;
+        return isSimpleValue(arguments.v) ? listToArray(arguments.v, ", ") : [];
+    }
+
+    private void function bump(required struct counts, required any id) {
+        var n = isSimpleValue(arguments.id) ? int(val(arguments.id)) : 0;
+        if (n > 0) arguments.counts[n] = (arguments.counts[n] ?: 0) + 1;
+    }
+
+    /** Images chosen in Settings and in themes' settings: [{id, label, link}]. */
+    private array function settingsRefs() {
+        var cache = variables.app.db.cache("mediaUsage");
+        if (structKeyExists(cache, "settings")) return cache.settings;
+        var o = variables.app.options;
+        var out = [
+            { id: val(o.get("site.logoMediaId", 0)), label: "Site logo (Settings, General)", link: "settings.cfm" },
+            { id: val(o.get("site.iconMediaId", 0)), label: "Site icon (Settings, General)", link: "settings.cfm" },
+            { id: val(o.get("seo.organizationLogoMediaId", 0)), label: "Logo for search engines (Settings, SEO)", link: "settings.cfm" },
+            { id: val(o.get("seo.defaultImageMediaId", 0)), label: "Default share image (Settings, SEO)", link: "settings.cfm" }
+        ];
+        var saved = o.get("theme.settings", {});
+        if (isStruct(saved)) {
+            for (var slug in saved) {
+                if (!isStruct(saved[slug])) continue;
+                var info = {};
+                try { info = variables.app.themes.info(slug); } catch (any e) { continue; }
+                for (var s in info.settings ?: []) {
+                    var themeName = info.name ?: slug;
+                    if ((s.type ?: "") == "media" && isSimpleValue(saved[slug][s.id] ?: 0) && val(saved[slug][s.id] ?: 0) > 0)
+                        arrayAppend(out, { id: val(saved[slug][s.id]), label: s.label & " (theme " & themeName & ")", link: "appearance.cfm" });
+                }
+            }
+        }
+        cache.settings = arrayFilter(out, function(x) { return x.id > 0; });
+        return cache.settings;
+    }
+
+    /** Which file of `to` takes the place of each file of `from`: the nearest width, fallback for fallback. */
+    private array function pathPairs(required struct from, required struct to) {
+        var pairs = [];
+        var tv = arguments.to.variants;
+        var tWebp = isStruct(tv) ? (tv.webp ?: []) : [];
+        var tFallback = isStruct(tv) && structKeyExists(tv, "fallback") ? tv.fallback.file : arguments.to.file;
+        var fv = arguments.from.variants;
+        var done = [];
+        if (isStruct(fv)) {
+            for (var x in fv.webp ?: []) {
+                var pick = arguments.to.file;
+                if (arrayLen(tWebp)) {
+                    pick = tWebp[arrayLen(tWebp)].file;
+                    for (var y in tWebp) if (y.w >= x.w) { pick = y.file; break; }
+                }
+                arrayAppend(pairs, { from: x.file, to: pick });
+                arrayAppend(done, x.file);
+            }
+            if (structKeyExists(fv, "fallback")) {
+                arrayAppend(pairs, { from: fv.fallback.file, to: tFallback });
+                arrayAppend(done, fv.fallback.file);
+                if (len(fv.fallback.original ?: "")) { arrayAppend(pairs, { from: fv.fallback.original, to: tFallback }); arrayAppend(done, fv.fallback.original); }
+            }
+        }
+        if (!arrayFind(done, arguments.from.file)) arrayAppend(pairs, { from: arguments.from.file, to: arguments.to.file });
+        return pairs;
+    }
+
+    /** A layout (or part of one) with `to` in place of `from`; returns it (arrays may be copies when passed, so always reassign). */
+    private any function swapInNode(required any node, required struct from, required struct to, required array pairs) {
+        var n = arguments.node;
+        if (isStruct(n)) {
+            var hit = false;
+            for (var k in ["mediaId", "bgImage", "imageId"]) {
+                if (structKeyExists(n, k) && isSimpleValue(n[k]) && val(n[k]) == arguments.from.id) {
+                    n[k] = arguments.to.id;
+                    if (k == "mediaId") hit = true;
+                }
+            }
+            if (hit) {
+                if (structKeyExists(n, "mediaIdSrc")) n.mediaIdSrc = fileUrl(arguments.to, 320);
+                if (structKeyExists(n, "alt")) n.alt = arguments.to.alt;
+            }
+            if (structKeyExists(n, "mediaIds") && !isNull(n.mediaIds)) {
+                var ids = n.mediaIds;
+                if (isArray(ids)) {
+                    for (var i = 1; i <= arrayLen(ids); i++) if (arrayIsDefined(ids, i) && isSimpleValue(ids[i]) && val(ids[i]) == arguments.from.id) ids[i] = arguments.to.id;
+                    n.mediaIds = ids;
+                } else if (isSimpleValue(ids)) n.mediaIds = swapIdList(ids, arguments.from.id, arguments.to.id);
+            }
+            for (var k2 in structKeyArray(n)) {
+                if (!structKeyExists(n, k2) || isNull(n[k2]) || listFindNoCase("mediaId,bgImage,imageId,mediaIds,mediaIdSrc,alt", k2)) continue;
+                n[k2] = swapInValue(n[k2], arguments.from, arguments.to, arguments.pairs);
+            }
+        } else if (isArray(n)) {
+            for (var j = 1; j <= arrayLen(n); j++) if (arrayIsDefined(n, j)) n[j] = swapInValue(n[j], arguments.from, arguments.to, arguments.pairs);
+        }
+        return n;
+    }
+
+    private any function swapInValue(required any v, required struct from, required struct to, required array pairs) {
+        if (!isSimpleValue(arguments.v)) return swapInNode(arguments.v, arguments.from, arguments.to, arguments.pairs);
+        if (findNoCase("<img", arguments.v) || findNoCase("[gallery", arguments.v) || findNoCase("[image", arguments.v) || findNoCase("uploads", arguments.v)) {
+            var nv = swapInHtml(arguments.v, arguments.from, arguments.to, arguments.pairs);
+            if (nv != arguments.v) return nv;
+        }
+        return arguments.v;
+    }
+
+    private string function swapInHtml(required string html, required struct from, required struct to, required array pairs) {
+        var out = arguments.html;
+        for (var tag in reMatchNoCase("<img\b[^>]*\bdata-media-id=""#arguments.from.id#""[^>]*>", out)) out = replace(out, tag, swapImgTag(tag, arguments.to), "all");
+        for (var sc in reMatchNoCase("\[(gallery|image)\b[^\]]*\]", out)) {
+            var ids = shortcodeIds(sc);
+            if (!len(ids)) continue;
+            var swapped = swapIdList(ids, arguments.from.id, arguments.to.id);
+            if (swapped != ids) out = replace(out, sc, replace(sc, '"' & ids & '"', '"' & swapped & '"', "one"), "all");
+        }
+        return mapPaths(out, arguments.pairs);
+    }
+
+    /** An editor <img> showing another item: its id, address, alt text and size (the page makes the <picture> from the id). */
+    private string function swapImgTag(required string tag, required struct to) {
+        var t = reReplaceNoCase(arguments.tag, "\sdata-media-id=""\d+""", " data-media-id=""#arguments.to.id#""", "one");
+        t = reReplaceNoCase(t, "\s(srcset|sizes)=""[^""]*""", "", "all");
+        t = setAttr(t, "src", fileUrl(arguments.to));
+        t = setAttr(t, "alt", arguments.to.alt);
+        if (arguments.to.width > 0) {
+            t = setAttr(t, "width", arguments.to.width);
+            t = setAttr(t, "height", arguments.to.height);
+        } else {
+            t = reReplaceNoCase(t, "\s(width|height)=""[^""]*""", "", "all");
+        }
+        return t;
+    }
+
+    private string function setAttr(required string tag, required string name, required string value) {
+        var attr = ' #arguments.name#="#variables.app.util.attr(arguments.value)#"';
+        var hits = reMatchNoCase("\s#arguments.name#=""[^""]*""", arguments.tag);
+        if (arrayLen(hits)) return replace(arguments.tag, hits[1], attr, "one");
+        return left(arguments.tag, 4) & attr & mid(arguments.tag, 5, len(arguments.tag));
+    }
+
+    private string function swapIdList(required string ids, required numeric fromId, required numeric toId) {
+        var parts = listToArray(arguments.ids, ",", true);
+        for (var i = 1; i <= arrayLen(parts); i++) if (val(trim(parts[i])) == arguments.fromId) parts[i] = replace(parts[i], trim(parts[i]), arguments.toId, "one");
+        return arrayToList(parts, ",");
     }
 
     // ---------------------------------------------------------------- output
