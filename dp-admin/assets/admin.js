@@ -622,7 +622,7 @@
         el.classList.toggle('has', n > 0);
         el.title = n ? `Used in ${plural(n, 'place')}: see where` : 'Not used on any page or in settings';
       }
-      if (current?.id === id && n !== undefined) {
+      if (usesBtn && current?.id === id && n !== undefined) {
         usesBtn.hidden = false;
         usesBtn.innerHTML = `${ICON.link} ${n ? `Used in ${plural(n, 'place')}` : 'Not used anywhere'}`;
       }
@@ -673,9 +673,10 @@
       const saved = m.sourceBytes ? Math.max(0, Math.round((1 - m.bytes / m.sourceBytes) * 100)) : 0;
       $('[data-detail-info]', detail).textContent = `Uploaded as ${m.originalName} · ${m.width}×${m.height} · ${m.format.toUpperCase()} ${kb(m.bytes)} (uploaded ${kb(m.sourceBytes)}${saved ? `, ${saved}% smaller` : ''}) · ${plural(m.variants, 'file')} · ${m.created}${m.describedBy === 'ai' ? ' · described by the AI' : ''}`;
       for (const input of $$('[data-f]', detail)) input.value = input.dataset.f === 'tags' ? (m.tags || []).join(', ') : (m[input.dataset.f] ?? '');
-      nameInput.value = m.stem;
-      $('[data-name-ext]', detail).textContent = m.name.startsWith(m.stem) ? m.name.slice(m.stem.length) : '';
-      usesBtn.hidden = true;
+      if (nameInput) nameInput.value = m.stem;
+      const ext = $('[data-name-ext]', detail);
+      if (ext) ext.textContent = String(m.name).startsWith(m.stem) ? String(m.name).slice(String(m.stem).length) : '';
+      if (usesBtn) usesBtn.hidden = true;
       paintUses(m.id);
       markSelected();
       if (scroll) detail.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
@@ -705,6 +706,7 @@
     // ---- where an item is used: open the page, or put another image in its place on that page
     let usageItem = null;
     async function openUsage(m) {
+      if (!usageDialog) return;
       usageItem = m;
       const head = $('[data-usage-head]', usageDialog), body = $('[data-usage-body]', usageDialog);
       head.innerHTML = `${m.mime.startsWith('image/') ? `<img src="${esc(m.thumb)}" alt="">` : ''}<div><strong>${esc(m.name)}</strong><br><span class="muted small">${esc(m.alt || m.title)}</span></div>`;
@@ -754,13 +756,13 @@
         } catch (err) { toast(err.message, 'bad'); b.disabled = false; b.textContent = 'Swap image…'; }
       });
     }
-    usesBtn.addEventListener('click', () => { if (current) openUsage(current); });
+    usesBtn?.addEventListener('click', () => { if (current) openUsage(current); });
 
     $('[data-detail-save]', detail).addEventListener('click', async e => {
       const btn = e.currentTarget;
       const body = { id: current.id };
       for (const input of $$('[data-f]', detail)) body[input.dataset.f] = input.value;
-      const wanted = slugify(nameInput.value);
+      const wanted = nameInput ? slugify(nameInput.value) : current.stem;
       if (!wanted) { toast('Give the file a name with some letters or numbers.', 'bad'); nameInput.focus(); return; }
       btn.disabled = true;
       try {

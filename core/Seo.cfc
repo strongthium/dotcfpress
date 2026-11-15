@@ -181,17 +181,20 @@ component {
      */
     public any function shareImage(required struct ctx) {
         var app = variables.app;
-        var usable = function(m) { return !isNull(m) && !app.media.isVector(m); };
+        // app.media.get() returns null for a missing item, which leaves the variable undefined: test it with
+        // isNull() where it is set, never by passing it to a function.
+        var m = "";
         if (structKeyExists(arguments.ctx, "post") && listFind("single,page,posts", arguments.ctx.route.type)) {
-            var m = app.media.get(val(arguments.ctx.post.featured_media_id));
-            if (usable(m)) return m;
+            m = app.media.get(val(arguments.ctx.post.featured_media_id));
+            if (!isNull(m) && !app.media.isVector(m)) return m;
             for (var hit in reMatchNoCase("data-media-id=""(\d+)""", arguments.ctx.post.content)) {
                 m = app.media.get(val(reReplace(hit, "\D", "", "all")));
-                if (usable(m)) return m;
+                if (!isNull(m) && !app.media.isVector(m)) return m;
             }
         }
-        var d = app.media.get(val(app.options.get("seo.defaultImageMediaId", 0)));
-        return usable(d) ? d : javacast("null", "");
+        m = app.media.get(val(app.options.get("seo.defaultImageMediaId", 0)));
+        if (!isNull(m) && !app.media.isVector(m)) return m;
+        return javacast("null", "");
     }
 
     /** One @graph: WebSite (with search), the publisher, the page, the article, breadcrumbs. */
