@@ -725,6 +725,12 @@ h2.sr-title.sr-center { font-size: clamp(1.75rem, 3.2vw, 2.25rem); letter-spacin
 .footer-badges .dpb-el-html { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 10px; }
 .footer-badges .dpb-el-html a { float: none !important; display: block; }
 .footer-badges img { width: auto !important; height: 64px !important; }
+/* Houzz badges: one image (houzz-badges.webp, 14 badges side by side at 2x) shown a badge at a time,
+   so the browser fetches one file; each badge is its own box, so the row still wraps on narrow screens.
+   --i on each badge is its place in the strip, counting from 0. */
+.hz-badges, .footer-badges .dpb-el-html a.hz-badges { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; }
+.hz-badge { --hz: 64px; flex: none; width: var(--hz); height: var(--hz); background: url(houzz-badges.webp) calc(var(--i, 0) * -1 * var(--hz)) 0 / calc(14 * var(--hz)) var(--hz) no-repeat; }
+.hz-badges:hover .hz-badge { opacity: .85; } .hz-badges .hz-badge:hover { opacity: 1; }
 /* Links inside the dark bands */
 .sr-contact-band a:not(.dpb-btn):not(.btn), .sr-card a:not(.dpb-btn) { color: var(--gold); }
 .sr-contact-band a:not(.dpb-btn):not(.btn):hover, .sr-card a:not(.dpb-btn):hover { color: #fff; }
