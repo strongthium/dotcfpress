@@ -31,20 +31,20 @@ editing = val(url.edit ?: 0) ? app.content.getTermById(val(url.edit)) : javacast
 <cfloop array="#errors#" item="err">#ui.notice(ui.e(err), "bad")#</cfloop>
 <div class="columns">
   <section class="panel">
-    <h2>#isNull(editing) ? "Add a " & lCase(taxInfo.singular) : "Edit " & ui.e(editing.name)#</h2>
+    <h2>#isNull(variables.editing) ? "Add a " & lCase(taxInfo.singular) : "Edit " & ui.e(editing.name)#</h2>
     <form method="post" class="stack">
       #ui.csrfField()#
       <input type="hidden" name="taxonomy" value="#tax#">
-      <input type="hidden" name="id" value="#isNull(editing) ? 0 : editing.id#">
-      #ui.field("Name", ui.input("name", isNull(editing) ? "" : editing.name, { required: true }), "", "f-name")#
-      #ui.field("Address", ui.input("slug", isNull(editing) ? "" : editing.slug), "Empty: made from the name.", "f-slug")#
+      <input type="hidden" name="id" value="#isNull(variables.editing) ? 0 : editing.id#">
+      #ui.field("Name", ui.input("name", isNull(variables.editing) ? "" : editing.name, { required: true }), "", "f-name")#
+      #ui.field("Address", ui.input("slug", isNull(variables.editing) ? "" : editing.slug), "Empty: made from the name.", "f-slug")#
       <cfif taxInfo.hierarchical>
         <cfset parentOptions = [{ value: 0, label: "(none)" }]>
-        <cfloop array="#app.content.termTree(tax)#" item="pt"><cfif isNull(editing) or pt.id neq editing.id><cfset arrayAppend(parentOptions, { value: pt.id, label: repeatString("— ", pt.depth) & pt.name })></cfif></cfloop>
-        #ui.field("Parent", ui.select("parent_id", parentOptions, isNull(editing) ? 0 : val(editing.parent_id)), "Listings of the parent include what is under it.", "f-parent_id")#
+        <cfloop array="#app.content.termTree(tax)#" item="pt"><cfif isNull(variables.editing) or pt.id neq editing.id><cfset arrayAppend(parentOptions, { value: pt.id, label: repeatString("— ", pt.depth) & pt.name })></cfif></cfloop>
+        #ui.field("Parent", ui.select("parent_id", parentOptions, isNull(variables.editing) ? 0 : val(editing.parent_id)), "Listings of the parent include what is under it.", "f-parent_id")#
       </cfif>
-      #ui.field("Description", ui.textarea("description", isNull(editing) ? "" : editing.description), "Shown on its page and used as its meta description.", "f-description")#
-      <div class="row"><button class="btn primary" type="submit">Save</button><cfif not isNull(editing)><a class="btn ghost" href="terms.cfm?tax=#tax#">Cancel</a></cfif></div>
+      #ui.field("Description", ui.textarea("description", isNull(variables.editing) ? "" : editing.description), "Shown on its page and used as its meta description.", "f-description")#
+      <div class="row"><button class="btn primary" type="submit">Save</button><cfif not isNull(variables.editing)><a class="btn ghost" href="terms.cfm?tax=#tax#">Cancel</a></cfif></div>
     </form>
   </section>
   <section class="panel">

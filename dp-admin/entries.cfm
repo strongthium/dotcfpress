@@ -3,7 +3,7 @@
 ui.require("forms");
 nav = "forms";
 f = app.forms.get(val(url.form ?: 0));
-if (isNull(f)) ui.redirect("forms.cfm", "No such form.", "bad");
+if (isNull(variables.f)) ui.redirect("forms.cfm", "No such form.", "bad");
 if ((url.export ?: "") == "csv") {
     cfheader(name = "Content-Disposition", value = "attachment; filename=""#f.slug#-entries.csv""");
     cfcontent(type = "text/csv; charset=utf-8", reset = true);

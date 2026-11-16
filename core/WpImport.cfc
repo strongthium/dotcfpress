@@ -328,7 +328,7 @@ component {
             var x = arguments.d.tt[tt];
             if (!structKeyExists(variables.taxMap, x.taxonomy) || val(x.count) <= 0) continue;
             var cur = x;
-            while (!isNull(cur) && !structKeyExists(keep, cur.term_taxonomy_id)) {
+            while (!isNull(local.cur) && !structKeyExists(keep, cur.term_taxonomy_id)) {
                 keep[cur.term_taxonomy_id] = true;
                 cur = parentTT(arguments.d, cur);
             }
@@ -341,10 +341,10 @@ component {
             for (var k in pending) {
                 var x2 = arguments.d.tt[k];
                 var p = parentTT(arguments.d, x2);
-                if (!isNull(p) && !structKeyExists(arguments.state.terms, p.term_taxonomy_id)) { arrayAppend(next, k); continue; }
+                if (!isNull(local.p) && !structKeyExists(arguments.state.terms, p.term_taxonomy_id)) { arrayAppend(next, k); continue; }
                 var term = arguments.d.terms[x2.term_id];
                 var id = variables.app.content.saveTerm({ id: arguments.state.terms[k] ?: 0, taxonomy: variables.taxMap[x2.taxonomy], name: decode(term.name),
-                    slug: term.slug, description: x2.description ?: "", parent_id: isNull(p) ? 0 : arguments.state.terms[p.term_taxonomy_id] });
+                    slug: term.slug, description: x2.description ?: "", parent_id: isNull(local.p) ? 0 : arguments.state.terms[p.term_taxonomy_id] });
                 arguments.state.terms[k] = id;
                 variables.report.terms++;
             }
@@ -370,7 +370,7 @@ component {
             var t = variables.d.terms[x.term_id];
             if (lCase(t.slug) == v || lCase(decode(t.name)) == v) {
                 var mine = variables.app.content.getTermById(variables.state.terms[k]);
-                return isNull(mine) ? "" : mine.slug;
+                return isNull(local.mine) ? "" : mine.slug;
             }
         }
         return "";
@@ -416,7 +416,7 @@ component {
             if (isStruct(mail2) && (mail2.active ?: false) == true) settings.confirmEmail = true;
             var title = decode(p.post_title);
             var existing = structKeyExists(arguments.state.forms, id) ? variables.app.forms.get(arguments.state.forms[id]) : javacast("null", "");
-            var newId = variables.app.forms.save({ id: isNull(existing) ? 0 : existing.id, title: title, slug: isNull(existing) ? title : existing.slug,
+            var newId = variables.app.forms.save({ id: isNull(local.existing) ? 0 : existing.id, title: title, slug: isNull(local.existing) ? title : existing.slug,
                 fields: serializeJSON(fields), settings: serializeJSON(settings) });
             arguments.state.forms[id] = variables.app.forms.get(newId).slug;
             variables.report.forms++;
@@ -546,7 +546,7 @@ component {
         var shared = listFind("post,page", arguments.type) > 0;
         var other = db.row("SELECT id, title, type, meta FROM {posts} WHERE slug = :s AND id <> :id AND " & (shared ? "type IN ('post', 'page')" : "type = :t"),
             { s: arguments.slug, id: { value: arguments.keepId, cfsqltype: "integer" }, t: arguments.type });
-        if (isNull(other)) return;
+        if (isNull(local.other)) return;
         var m = variables.util.fromJson(other.meta, {});
         if (isStruct(m) && structKeyExists(m, "wpId")) return;
         db.update("posts", other.id, { slug: variables.app.content.uniqueSlug(arguments.slug & "-old", other.id, other.type), status: "draft" });
@@ -594,7 +594,7 @@ component {
         var back = val((arguments.d.meta[arguments.wpId] ?: {}).portfolio_single_back_to_link ?: 0);
         if (!back || !structKeyExists(arguments.state.posts, back) || !structKeyExists(arguments.state.posts, arguments.wpId)) return;
         var p = variables.app.content.getPost(arguments.state.posts[arguments.wpId]);
-        if (isNull(p)) return;
+        if (isNull(local.p)) return;
         var meta = variables.app.content.meta(p);
         if ((meta.backTo ?: 0) == arguments.state.posts[back]) return;
         meta.backTo = arguments.state.posts[back];
@@ -615,7 +615,7 @@ component {
         for (var wpId in arguments.d.oldSlugs) {
             if (!structKeyExists(arguments.state.posts, wpId)) continue;
             var p = variables.app.content.getPost(arguments.state.posts[wpId]);
-            if (isNull(p) || p.status != "published") continue;
+            if (isNull(local.p) || p.status != "published") continue;
             var target = variables.app.router.postPath(p);
             var base = variables.app.types.get(p.type).base;
             for (var old in arguments.d.oldSlugs[wpId]) {
@@ -623,7 +623,7 @@ component {
                 if (from == target || !len(old)) continue;
                 // Not when something else lives at that address now.
                 var taken = variables.app.content.getBySlug(urlDecode(old), listFind("post,page", p.type) ? "" : p.type);
-                if (!isNull(taken)) continue;
+                if (!isNull(local.taken)) continue;
                 variables.app.content.addRedirect(from, target, 301);
                 variables.report.redirects++;
             }
@@ -767,7 +767,7 @@ component {
                 var x = arguments.d.tt[tt] ?: {};
                 if (!structIsEmpty(x) && x.taxonomy == "category" && x.term_id == val(g.category ?: 0)) {
                     var t = variables.app.content.getTermById(arguments.state.terms[tt]);
-                    if (!isNull(t)) cat = t.slug;
+                    if (!isNull(local.t)) cat = t.slug;
                 }
             }
             if (!plugins.isActive("grandranker")) plugins.activate("grandranker");
@@ -908,7 +908,7 @@ component {
     private struct function mediaInfo(required numeric id) {
         if (!arguments.id) return {};
         var m = variables.app.media.get(arguments.id);
-        if (isNull(m)) return {};
+        if (isNull(local.m)) return {};
         return { id: m.id, src: variables.app.media.fileUrl(m, 320), url: variables.app.media.fileUrl(m), full: variables.app.media.fileUrl(m), caption: m.caption };
     }
 

@@ -38,8 +38,8 @@ component {
         var f = isNumeric(arguments.slugOrId)
             ? variables.app.db.row("SELECT * FROM {forms} WHERE id = :id", { id: { value: arguments.slugOrId, cfsqltype: "integer" } })
             : variables.app.db.row("SELECT * FROM {forms} WHERE slug = :s", { s: lCase(arguments.slugOrId) });
-        if (!isNull(f)) expand(f);
-        return isNull(f) ? javacast("null", "") : f;
+        if (!isNull(local.f)) expand(f);
+        return isNull(local.f) ? javacast("null", "") : f;
     }
 
     public struct function defaultSettings() {
@@ -147,7 +147,7 @@ component {
         var app = variables.app;
         var util = app.util;
         var f = get(arguments.slug);
-        if (isNull(f)) return "";
+        if (isNull(local.f)) return "";
         var fields = app.hooks.applyFilters("form_fields", f.fields, { form: f });
         var allState = request.dpFormState ?: {};
         var state = structKeyExists(allState, f.slug) ? allState[f.slug] : {};
@@ -236,7 +236,7 @@ component {
         var slug = lCase(trim(arguments.posted.dp_form ?: ""));
         var out = { ok: false, slug: slug, errors: {}, values: {}, message: "", redirect: "" };
         var f = get(slug);
-        if (isNull(f)) { out.message = "This form no longer exists."; out.errors._form = out.message; return out; }
+        if (isNull(local.f)) { out.message = "This form no longer exists."; out.errors._form = out.message; return out; }
 
         // Robots: the hidden field, a token that is forged, too fresh or too old.
         var token = listToArray(arguments.posted.dp_token ?: "", ".");

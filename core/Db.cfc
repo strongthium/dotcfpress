@@ -53,7 +53,7 @@ component {
         var q = query(arguments.sql, arguments.params, { maxrows: 1 });
         if (!q.recordCount) return arguments.fallback;
         var v = q[listFirst(q.columnList)][1];
-        return isNull(v) ? arguments.fallback : v;
+        return isNull(local.v) ? arguments.fallback : v;
     }
 
     /** Inserts a row and returns its new id. */
@@ -104,7 +104,7 @@ component {
         } finally {
             request.dpInTransaction = false;
         }
-        return isNull(result) ? "" : result;
+        return isNull(local.result) ? "" : result;
     }
 
     /** {table} in SQL becomes the prefixed table name. */

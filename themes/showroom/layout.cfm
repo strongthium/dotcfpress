@@ -10,7 +10,7 @@ lyTemplate = dp.isPage() ? dp.post().template : "";
 lyBand = dp.setting("band") == true and not dp.is404() and not dp.isError() and lyTemplate neq "page-canvas.cfm" and not findNoCase("sr-contact-band", lyBody);
 lyAreas = arrayToList(arrayMap(listToArray(dp.setting("areas"), ","), function(a) { return trim(a); }), ", ");
 lyFooterPage = val(dp.setting("footerPage")) ? lyApp.content.getPost(val(dp.setting("footerPage"))) : javacast("null", "");
-lyBadges = !isNull(lyFooterPage) && lyFooterPage.status != "trash" ? lyApp.content.render(lyFooterPage) : "";
+lyBadges = !isNull(variables.lyFooterPage) && lyFooterPage.status != "trash" ? lyApp.content.render(lyFooterPage) : "";
 // The logo's height (Appearance, Customize, Header), passed to the stylesheet as --logo-h and --logo-h-sm.
 lyNum = function(v, d, lo, hi) { var n = isNumeric(trim(v)) ? round(val(trim(v))) : d; return min(max(n, lo), hi); };
 lyLogoH = lyNum(dp.setting("logoHeight"), 34, 20, 160);
@@ -18,13 +18,13 @@ lyLogoHSm = lyNum(dp.setting("logoHeightMobile"), 56, 16, 100);
 lyLogoMedia = lyApp.media.get(val(lyApp.options.get("site.logoMediaId", 0)));
 // Optional phone version (Appearance, Customize, Header): a stacked or squarer logo that can stand taller on a narrow screen.
 lyLogoMobile = val(dp.setting("logoMobile")) ? lyApp.media.get(val(dp.setting("logoMobile"))) : javacast("null", "");
-if (!isNull(lyLogoMobile) && left(lyLogoMobile.mime, 6) != "image/") lyLogoMobile = javacast("null", "");
+if (!isNull(variables.lyLogoMobile) && left(lyLogoMobile.mime, 6) != "image/") lyLogoMobile = javacast("null", "");
 // sizes: the width the logo is shown at (its height times its proportions), so a taller logo gets a sharp enough copy.
 lyShownW = function(m, h) { return m.height > 0 ? ceiling(h * m.width / m.height) : 240; };
 lyPhoneSizes = function(m) { return "min(calc(100vw - 70px), #lyShownW(m, lyLogoHSm)#px)"; };
-if (isNull(lyLogoMedia) && isNull(lyLogoMobile)) {
+if (isNull(variables.lyLogoMedia) && isNull(variables.lyLogoMobile)) {
     lyLogo = dp.logo("site-logo");
-} else if (isNull(lyLogoMobile)) {
+} else if (isNull(variables.lyLogoMobile)) {
     lyLogo = lyApp.media.picture(lyLogoMedia, { alt: lyApp.options.get("site.title"), class: "site-logo",
         sizes: "(max-width: 599px) #lyPhoneSizes(lyLogoMedia)#, #max(lyShownW(lyLogoMedia, lyLogoH), 120)#px", eager: true });
 } else {
@@ -43,7 +43,7 @@ if (isNull(lyLogoMedia) && isNull(lyLogoMobile)) {
         var fb = isStruct(v) && isStruct(v.fallback ?: "") ? v.fallback.file : m.file;
         return { sources: out, fallback: "/" & fb, dims: dims };
     };
-    lyMain = isNull(lyLogoMedia) ? lyLogoMobile : lyLogoMedia;
+    lyMain = isNull(variables.lyLogoMedia) ? lyLogoMobile : lyLogoMedia;
     lyPhone = lySources(lyLogoMobile, "(max-width: 599px)", lyPhoneSizes(lyLogoMobile));
     lyWide = lySources(lyMain, "", "#max(lyShownW(lyMain, lyLogoH), 120)#px");
     lyLogo = '<picture>' & lyPhone.sources & '<source media="(max-width: 599px)" srcset="#lyApp.util.attr(lyPhone.fallback)#"#lyPhone.dims#>' & lyWide.sources

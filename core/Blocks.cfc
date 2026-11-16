@@ -30,7 +30,7 @@ component {
     /** The HTML of a layout (its JSON or the parsed struct). */
     public string function toHtml(any value) {
         var doc = parse(arguments.value);
-        if (isNull(doc)) return "";
+        if (isNull(local.doc)) return "";
         var html = "";
         for (var section in doc.sections) if (isStruct(section)) html &= sectionHtml(section);
         return variables.app.hooks.applyFilters("blocks_html", html, { doc: doc });
@@ -530,7 +530,7 @@ component {
     public array function faq(any value) {
         var doc = parse(arguments.value);
         var out = [];
-        if (isNull(doc)) return out;
+        if (isNull(local.doc)) return out;
         for (var section in doc.sections) for (var col in section.columns ?: []) for (var el in col.elements ?: []) {
             if ((el.type ?: "") != "accordion" || (el.settings.faq ?: false) != true) continue;
             for (var i in itemsOf(el.settings.items ?: "")) {
@@ -545,7 +545,7 @@ component {
 
     private string function imgTag(any mediaId, string alt = "", string sizes = "", string cls = "") {
         var m = variables.app.media.get(val(arguments.mediaId));
-        if (isNull(m)) return "";
+        if (isNull(local.m)) return "";
         var altText = len(trim(arguments.alt)) ? arguments.alt : m.alt;
         var dims = val(m.width) ? ' width="#m.width#" height="#m.height#"' : "";
         return '<img src="#attr(variables.app.media.fileUrl(m))#" data-media-id="#m.id#" alt="#attr(altText)#"#dims#'
@@ -554,7 +554,7 @@ component {
 
     private string function mediaUrl(any id) {
         var m = variables.app.media.get(val(arguments.id));
-        return isNull(m) ? "" : reReplace(variables.app.media.fileUrl(m), "['()\s]", "", "all");
+        return isNull(local.m) ? "" : reReplace(variables.app.media.fileUrl(m), "['()\s]", "", "all");
     }
 
     private string function sizesFor(required string size) {

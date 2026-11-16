@@ -17,7 +17,7 @@ component {
 
     public boolean function can(required string action) {
         var u = user();
-        return !isNull(u) && variables.app.users.can(u, arguments.action);
+        return !isNull(local.u) && variables.app.users.can(u, arguments.action);
     }
 
     /** Stops with 403 when the signed-in user may not do this. */
@@ -106,10 +106,10 @@ component {
     /** A media field: the id in a hidden input, a preview, Choose and Remove (admin.js wires it to the picker). */
     public string function mediaField(required string name, numeric value = 0) {
         var m = variables.app.media.get(arguments.value);
-        var preview = isNull(m) ? "" : '<img src="#attr(variables.app.media.fileUrl(m, 320))#" alt="">';
+        var preview = isNull(local.m) ? "" : '<img src="#attr(variables.app.media.fileUrl(m, 320))#" alt="">';
         return '<div class="media-field" data-media-field><input type="hidden" name="#attr(arguments.name)#" value="#arguments.value#">'
             & '<div class="media-preview">#preview#</div><div class="row"><button type="button" class="btn small" data-choose>Choose image</button>'
-            & '<button type="button" class="btn small ghost" data-clear#isNull(m) ? ' hidden' : ''#>Remove</button></div></div>';
+            & '<button type="button" class="btn small ghost" data-clear#isNull(local.m) ? ' hidden' : ''#>Remove</button></div></div>';
     }
 
     /** A control for a theme or plugin setting described in its JSON (type: text, textarea, color, bool, select, number, media). */

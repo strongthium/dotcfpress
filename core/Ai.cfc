@@ -15,7 +15,7 @@ component {
     public struct function describeMedia(required numeric id) {
         var app = variables.app;
         var m = app.media.get(arguments.id);
-        if (isNull(m) || left(m.mime, 6) != "image/") throw(type = "DotCFPress.Invalid", message = "Only images can be described");
+        if (isNull(local.m) || left(m.mime, 6) != "image/") throw(type = "DotCFPress.Invalid", message = "Only images can be described");
         var look = visual(m);
         var schema = {
             "type": "object",
@@ -46,7 +46,7 @@ component {
     public struct function analyzePost(required numeric id) {
         var app = variables.app;
         var p = app.content.getPost(arguments.id);
-        if (isNull(p)) throw(type = "DotCFPress.Invalid", message = "No such post");
+        if (isNull(local.p)) throw(type = "DotCFPress.Invalid", message = "No such post");
         var text = app.util.stripHtml(reReplace(p.content, "\[[^\]]+\]", " ", "all"));
         var schema = {
             "type": "object",
@@ -227,7 +227,7 @@ component {
     public struct function optimizeImage(required numeric id, struct opts = {}) {
         var app = variables.app;
         var m = app.media.get(arguments.id);
-        if (isNull(m) || left(m.mime, 6) != "image/") throw(type = "DotCFPress.Invalid", message = "Only images can be optimized");
+        if (isNull(local.m) || left(m.mime, 6) != "image/") throw(type = "DotCFPress.Invalid", message = "Only images can be optimized");
         var pages = pagesUsing(m.id);
         var schema = {
             "type": "object",
@@ -262,7 +262,7 @@ component {
     public struct function applyImageSeo(required numeric id, required struct result, struct opts = {}) {
         var app = variables.app;
         var m = app.media.get(arguments.id);
-        if (isNull(m)) throw(type = "DotCFPress.Invalid", message = "No such image");
+        if (isNull(local.m)) throw(type = "DotCFPress.Invalid", message = "No such image");
         var minWords = max(1, val(arguments.opts.minWords ?: 12));
         var data = {};
         var r = arguments.result;
@@ -295,7 +295,7 @@ component {
     public numeric function embedImageMeta(required numeric id) {
         var app = variables.app;
         var m = app.media.get(arguments.id);
-        if (isNull(m)) return 0;
+        if (isNull(local.m)) return 0;
         var meta = { title: m.title, description: m.description, alt: m.alt, caption: m.caption, keywords: app.media.tagsOf(m),
                      creator: siteName(), rights: "© " & siteName() };
         var files = [m.file];

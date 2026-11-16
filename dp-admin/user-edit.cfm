@@ -47,7 +47,7 @@ if (cgi.request_method == "POST") {
     }
 }
 person = uid ? app.users.get(uid) : javacast("null", "");
-if (isNull(person)) person = { id: 0, username: form.username ?: "", name: form.name ?: "", email: form.email ?: "", role: form.role ?: "author", bio: form.bio ?: "", totp_enabled: 0 };
+if (isNull(variables.person)) person = { id: 0, username: form.username ?: "", name: form.name ?: "", email: form.email ?: "", role: form.role ?: "author", bio: form.bio ?: "", totp_enabled: 0 };
 setupSecret = self && val(person.totp_enabled) == 0 ? (session.dpTotpSetup ?: "") : "";
 pageTitle = self ? "Your profile" : (person.id ? person.name : "Add a user");
 </cfscript>

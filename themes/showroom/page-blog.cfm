@@ -10,7 +10,7 @@ bgPage = max(1, int(val(url.pg ?: 1)));
 bgTypes = dp.setting("blogProjects") == true ? "post,portfolio" : "post";
 bgExclude = [0];
 bgFeedback = bgApp.content.getTerm("category", trim(dp.setting("feedbackCategory")));
-if (!isNull(bgFeedback)) bgExclude = bgApp.content.withChildren(bgFeedback.id);
+if (!isNull(variables.bgFeedback)) bgExclude = bgApp.content.withChildren(bgFeedback.id);
 bgWhere = " FROM {posts} p WHERE p.type IN (:types) AND p.status = 'published' AND p.published_at <= :now"
     & " AND p.id NOT IN (SELECT post_id FROM {post_terms} WHERE term_id IN (:ex))";
 bgParams = { types: { value: bgTypes, list: true }, now: bgApp.util.dbDate(), ex: { value: arrayToList(bgExclude), list: true, cfsqltype: "integer" } };

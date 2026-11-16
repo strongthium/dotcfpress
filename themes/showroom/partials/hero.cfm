@@ -9,8 +9,8 @@ hrTo = function(u) { u = trim(u); return reFindNoCase("^(https?:|mailto:|tel:)",
 hrMedia = hrApp.media.get(val(args.mediaId ?: 0));
 </cfscript>
 <cfoutput>
-<section class="hero<cfif isNull(hrMedia)> hero--plain</cfif>" aria-labelledby="page-title">
-  <cfif not isNull(hrMedia)>#hrApp.media.picture(hrMedia, { class: "hero__img", alt: "", sizes: "100vw", eager: true })#</cfif>
+<section class="hero<cfif isNull(variables.hrMedia)> hero--plain</cfif>" aria-labelledby="page-title">
+  <cfif not isNull(variables.hrMedia)>#hrApp.media.picture(hrMedia, { class: "hero__img", alt: "", sizes: "100vw", eager: true })#</cfif>
   <div class="container hero__content">
     <div class="hero__panel">
       <cfif len(trim(args.eyebrow ?: ""))><p class="hero__eyebrow">#dp.e(args.eyebrow)#</p></cfif>

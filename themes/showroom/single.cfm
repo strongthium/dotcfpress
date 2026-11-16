@@ -12,7 +12,7 @@ for (sgCat in sgCats) if (sgCat.slug eq sgFeedback) sgIsReview = true;
 sgSectionId = val(dp.setting(sgIsReview ? "testimonialsPage" : "blogPage"));
 sgSection = sgSectionId ? sgApp.content.getPost(sgSectionId) : javacast("null", "");
 sgTrail = [];
-if (!isNull(sgSection)) arrayAppend(sgTrail, { name: dp.title(sgSection), url: dp.permalink(sgSection) });
+if (!isNull(variables.sgSection)) arrayAppend(sgTrail, { name: dp.title(sgSection), url: dp.permalink(sgSection) });
 else if (arrayLen(sgCats)) arrayAppend(sgTrail, { name: dp.e(sgCats[1].name), url: sgApp.router.termUrl(sgCats[1]) });
 arrayAppend(sgTrail, { name: dp.title(), url: "" });
 </cfscript>
@@ -20,7 +20,7 @@ arrayAppend(sgTrail, { name: dp.title(), url: "" });
 <cfscript>
 sgMore = [];
 sgTerm = sgApp.content.getTerm("category", sgFeedback);
-if (!isNull(sgTerm)) sgMore = arrayFilter(sgApp.content.listPosts({ type: "post", termId: sgTerm.id, perPage: 4 }).items, function(x) { return x.id neq sgPost.id; });
+if (!isNull(variables.sgTerm)) sgMore = arrayFilter(sgApp.content.listPosts({ type: "post", termId: sgTerm.id, perPage: 4 }).items, function(x) { return x.id neq sgPost.id; });
 if (arrayLen(sgMore) gt 3) arrayDeleteAt(sgMore, 4);
 </cfscript>
 <cfoutput>
@@ -38,7 +38,7 @@ if (arrayLen(sgMore) gt 3) arrayDeleteAt(sgMore, 4);
     <div class="container">
       <header class="section-head"><h2 id="more-reviews">More Client Reviews</h2></header>
       <div class="quote-grid"><cfloop array="#sgMore#" item="sgItem">#dp.partial("quote-card", { post: sgItem, words: 50, link: true })#</cfloop></div>
-      <cfif not isNull(sgSection)><p class="section-more"><a class="btn btn--dark" href="#dp.permalink(sgSection)#">All client reviews</a></p></cfif>
+      <cfif not isNull(variables.sgSection)><p class="section-more"><a class="btn btn--dark" href="#dp.permalink(sgSection)#">All client reviews</a></p></cfif>
     </div>
   </section>
   </cfif>
@@ -62,7 +62,7 @@ sgMeta = '<time datetime="' & dp.isoDate() & '">' & dp.date() & '</time>' & (dp.
     <div class="entry">#dp.content()#</div>
     <footer class="article-footer">
       <cfif arrayLen(sgCats)><span>Filed under <cfloop from="1" to="#arrayLen(sgCats)#" index="sgI"><a href="#dp.attr(sgApp.router.termUrl(sgCats[sgI]))#">#dp.e(sgCats[sgI].name)#</a><cfif sgI lt arrayLen(sgCats)>, </cfif></cfloop></span></cfif>
-      <cfif not isNull(sgSection)><a href="#dp.permalink(sgSection)#">All articles</a></cfif>
+      <cfif not isNull(variables.sgSection)><a href="#dp.permalink(sgSection)#">All articles</a></cfif>
     </footer>
   </div>
   <cfif arrayLen(sgRelated)>

@@ -12,11 +12,11 @@ for (spC in spCats) if (val(spC.parent_id) eq 0) spCat = spC;
 spFields = dp.fields();
 spWhere = "";
 for (spF in spFields) if (spF.label eq "Location") spWhere = spF.value;
-spEyebrow = arrayToList(arrayFilter([isNull(spCat) ? "" : dp.e(spCat.name), spWhere], function(x) { return len(x); }), " · ");
+spEyebrow = arrayToList(arrayFilter([isNull(variables.spCat) ? "" : dp.e(spCat.name), spWhere], function(x) { return len(x); }), " · ");
 spPortfolio = val(dp.setting("portfolioPage")) ? spApp.content.getPost(val(dp.setting("portfolioPage"))) : javacast("null", "");
-spPortfolioUrl = isNull(spPortfolio) ? dp.link("/portfolio-item/") : dp.permalink(spPortfolio);
-spTrail = [ { name: isNull(spPortfolio) ? "Portfolio" : dp.title(spPortfolio), url: spPortfolioUrl } ];
-if (!isNull(spCat)) arrayAppend(spTrail, { name: dp.e(spCat.name), url: spApp.router.termUrl(spCat) });
+spPortfolioUrl = isNull(variables.spPortfolio) ? dp.link("/portfolio-item/") : dp.permalink(spPortfolio);
+spTrail = [ { name: isNull(variables.spPortfolio) ? "Portfolio" : dp.title(spPortfolio), url: spPortfolioUrl } ];
+if (!isNull(variables.spCat)) arrayAppend(spTrail, { name: dp.e(spCat.name), url: spApp.router.termUrl(spCat) });
 arrayAppend(spTrail, { name: dp.title(), url: "" });
 spImages = dp.gallery();
 spVisible = 5;
@@ -37,9 +37,9 @@ spTo = function(u) { u = trim(u); return reFindNoCase("^(https?:|mailto:|tel:)",
   <cfif dp.hasFeaturedImage() or arrayLen(spFields)>
   <div class="container project-cover">
     <cfif dp.hasFeaturedImage()><figure>#dp.featuredImage(spPost, { sizes: "(max-width: 1180px) 100vw, 1116px", eager: true })#</figure></cfif>
-    <cfif arrayLen(spFields) or not isNull(spCat)>
+    <cfif arrayLen(spFields) or not isNull(variables.spCat)>
     <dl class="facts"<cfif not dp.hasFeaturedImage()> style="margin-top:0"</cfif>>
-      <cfif not isNull(spCat)><div><dt>Project</dt><dd>#dp.e(spCat.name)#</dd></div></cfif>
+      <cfif not isNull(variables.spCat)><div><dt>Project</dt><dd>#dp.e(spCat.name)#</dd></div></cfif>
       <cfloop array="#spFields#" item="spF"><div><dt>#spF.label#</dt><dd>#spF.value#</dd></div></cfloop>
     </dl>
     </cfif>
@@ -89,7 +89,7 @@ spTo = function(u) { u = trim(u); return reFindNoCase("^(https?:|mailto:|tel:)",
   </section>
   </cfif>
 
-  <cfif not isNull(spBefore) and not isNull(spAfter)>
+  <cfif not isNull(variables.spBefore) and not isNull(variables.spAfter)>
   <section class="section" aria-labelledby="ba-title">
     <div class="container">
       <header class="section-head"><h2 id="ba-title">Before &amp; After</h2><p>Drag the handle, or use the arrow keys, to compare.</p></header>

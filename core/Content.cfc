@@ -20,7 +20,7 @@ component {
         var key = int(arguments.id);
         if (!structKeyExists(cache, key)) {
             var p = variables.app.db.row("SELECT * FROM {posts} WHERE id = :id", { id: { value: key, cfsqltype: "integer" } });
-            cache[key] = isNull(p) ? false : p;
+            cache[key] = isNull(local.p) ? false : p;
         }
         return isStruct(cache[key]) ? cache[key] : javacast("null", "");
     }
@@ -68,12 +68,12 @@ component {
     public any function getPageByPath(required array segments) {
         var n = arrayLen(arguments.segments);
         var page = variables.app.db.row("SELECT * FROM {posts} WHERE slug = :slug AND type = 'page' AND status = 'published'", { slug: lCase(arguments.segments[n]) });
-        if (isNull(page)) return javacast("null", "");
+        if (isNull(local.page)) return javacast("null", "");
         var p = page;
         for (var i = n - 1; i >= 1; i--) {
             if (val(p.parent_id) == 0) return javacast("null", "");
             p = getPost(p.parent_id);
-            if (isNull(p) || lCase(p.slug) != lCase(arguments.segments[i])) return javacast("null", "");
+            if (isNull(local.p) || lCase(p.slug) != lCase(arguments.segments[i])) return javacast("null", "");
         }
         return val(p.parent_id) == 0 ? page : javacast("null", "");
     }
@@ -184,7 +184,7 @@ component {
         var data = {};
         for (var f in listToArray(variables.postFields)) if (structKeyExists(arguments.input, f)) data[f] = arguments.input[f];
 
-        if (isNull(before)) {
+        if (isNull(local.before)) {
             id = 0;
             structAppend(data, { type: "post", status: "draft", title: "", content: "", excerpt: "", author_id: arguments.userId,
                 parent_id: 0, menu_order: 0, template: "", featured_media_id: 0, seo_title: "", seo_description: "", focus_keyword: "",
@@ -200,34 +200,34 @@ component {
         // A page builder layout makes the content; an empty one (the classic editor) leaves it as written.
         if (structKeyExists(data, "blocks")) {
             var layout = app.blocks.parse(data.blocks);
-            if (isNull(layout)) data.blocks = "";
+            if (isNull(local.layout)) data.blocks = "";
             else {
                 data.blocks = serializeJSON(layout);
                 data.content = app.blocks.toHtml(layout);
             }
         }
 
-        var isNew = isNull(before);
+        var isNew = isNull(local.before);
         // The address it had, read before its categories change (it may hold one).
         var oldPath = !isNew && before.status == "published" && app.options.get("seo.autoRedirects", true) ? app.router.postPath(before) : "";
-        var title = data.title ?: (isNull(before) ? "" : before.title);
-        if (structKeyExists(data, "slug") || isNull(before)) {
+        var title = data.title ?: (isNull(local.before) ? "" : before.title);
+        if (structKeyExists(data, "slug") || isNull(local.before)) {
             var wanted = util.slugify(len(trim(data.slug ?: "")) ? data.slug : (len(title) ? title : "untitled"));
-            data.slug = uniqueSlug(wanted, id, data.type ?: (isNull(before) ? "post" : before.type));
+            data.slug = uniqueSlug(wanted, id, data.type ?: (isNull(local.before) ? "post" : before.type));
         }
-        var status = data.status ?: (isNull(before) ? "draft" : before.status);
+        var status = data.status ?: (isNull(local.before) ? "draft" : before.status);
         if (structKeyExists(data, "published_at")) {
             var d = data.published_at;
             data.published_at = len(trim(d)) && isDate(d) ? util.dbDate(parseDateTime(d)) : "";
         }
-        if (status == "published" && !len(data.published_at ?: (isNull(before) ? "" : before.published_at))) data.published_at = util.dbDate();
+        if (status == "published" && !len(data.published_at ?: (isNull(local.before) ? "" : before.published_at))) data.published_at = util.dbDate();
 
         if (structKeyExists(data, "content")) {
             var metrics = app.readability.measure(data.content);
             data.word_count = metrics.words;
             data.reading_minutes = metrics.minutes;
             // An analysis by the AI is kept until the content changes.
-            if (isNull(before) || before.content != data.content || !len(before.reading_level)) {
+            if (isNull(local.before) || before.content != data.content || !len(before.reading_level)) {
                 data.reading_level = metrics.level;
                 data.reading_grade = metrics.grade;
                 data.analysis = serializeJSON({ source: "internal", metrics: metrics });
@@ -261,9 +261,9 @@ component {
         });
 
         var after = getPost(id);
-        app.hooks.doAction("post_saved", { post: after, previous: isNull(before) ? {} : before });
+        app.hooks.doAction("post_saved", { post: after, previous: isNull(local.before) ? {} : before });
         // Settings, Writing: analysed by the AI when it is first published.
-        if (after.status == "published" && (isNull(before) || before.status != "published") && app.options.get("content.autoAnalyze", true)
+        if (after.status == "published" && (isNull(local.before) || before.status != "published") && app.options.get("content.autoAnalyze", true)
             && app.options.get("content.analysis", "internal") == "ai" && app.llm.isConfigured()) {
             try { app.ai.analyzePost(id); } catch (any e) { cflog(file = "dotcfpress", type = "warning", text = "Analysing post #id# failed: #e.message#"); }
         }
@@ -323,7 +323,7 @@ component {
         if (!listFind("draft,published,trash", arguments.status)) return;
         var data = { status: arguments.status, updated_at: variables.app.util.dbDate() };
         var p = getPost(arguments.id);
-        if (!isNull(p) && arguments.status == "published" && !len(p.published_at)) data.published_at = data.updated_at;
+        if (!isNull(local.p) && arguments.status == "published" && !len(p.published_at)) data.published_at = data.updated_at;
         variables.app.db.update("posts", arguments.id, data);
     }
 
@@ -461,7 +461,7 @@ component {
             } else {
                 var existing = variables.app.db.row("SELECT id FROM {terms} WHERE taxonomy = :t AND (slug = :s OR LOWER(name) = :n)",
                     { t: arguments.taxonomy, s: variables.app.util.slugify(v), n: lCase(v) });
-                id = isNull(existing) ? saveTerm({ taxonomy: arguments.taxonomy, name: v }) : existing.id;
+                id = isNull(local.existing) ? saveTerm({ taxonomy: arguments.taxonomy, name: v }) : existing.id;
             }
             if (id > 0 && !arrayFind(ids, id)) arrayAppend(ids, id);
         }
@@ -506,8 +506,8 @@ component {
     public any function findRedirect(required string path) {
         var p = "/" & reReplace(arguments.path, "^/+|/+$", "", "all");
         var r = variables.app.db.row("SELECT * FROM {redirects} WHERE from_path = :a OR from_path = :b", { a: p, b: p & "/" });
-        if (!isNull(r)) variables.app.db.query("UPDATE {redirects} SET hits = hits + 1 WHERE id = :id", { id: { value: r.id, cfsqltype: "integer" } });
-        return isNull(r) ? javacast("null", "") : r;
+        if (!isNull(local.r)) variables.app.db.query("UPDATE {redirects} SET hits = hits + 1 WHERE id = :id", { id: { value: r.id, cfsqltype: "integer" } });
+        return isNull(local.r) ? javacast("null", "") : r;
     }
 
     public void function addRedirect(required string fromPath, required string toPath, numeric code = 301) {
@@ -618,7 +618,7 @@ component {
         var html = '<div class="dp-gallery" style="--dp-cols:#cols#">';
         for (var id in ids) {
             var m = variables.app.media.get(val(id));
-            if (isNull(m)) continue;
+            if (isNull(local.m)) continue;
             html &= '<figure class="dp-gallery-item"><a href="#variables.app.util.attr(variables.app.media.fileUrl(m))#">'
                 & variables.app.media.picture(m, { sizes: "(min-width: 60rem) #int(100 / cols)#vw, 50vw" }) & '</a>'
                 & (len(m.caption) ? '<figcaption>#variables.app.util.e(m.caption)#</figcaption>' : '') & '</figure>';
@@ -629,7 +629,7 @@ component {
     /** [image id="4" size="960" align="center" caption="…"] */
     public string function scImage(struct attrs = {}) {
         var m = variables.app.media.get(val(arguments.attrs.id ?: 0));
-        if (isNull(m)) return "";
+        if (isNull(local.m)) return "";
         var caption = arguments.attrs.caption ?: m.caption;
         var align = listFind("left,right,center,wide,full", arguments.attrs.align ?: "") ? arguments.attrs.align : "none";
         var sizes = isNumeric(arguments.attrs.size ?: "") ? "(min-width: #arguments.attrs.size#px) #arguments.attrs.size#px, 100vw" : "";
@@ -664,7 +664,7 @@ component {
         var opts = { type: "post", perPage: min(20, max(1, val(arguments.attrs.count ?: 3))) };
         if (len(arguments.attrs.category ?: "")) {
             var t = getTerm("category", arguments.attrs.category);
-            if (isNull(t)) return "";
+            if (isNull(local.t)) return "";
             opts.termId = t.id;
         }
         var html = '<ul class="dp-post-list">';

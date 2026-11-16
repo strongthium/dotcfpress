@@ -15,7 +15,7 @@ if (!listFind("login,setup", pageName)) {
         location("login.cfm?next=" & encodeForURL(listLast(cgi.script_name, "/") & (len(cgi.query_string) ? "?" & cgi.query_string : "")), false);
     }
     me = app.users.get(session.dpUser.id);
-    if (isNull(me)) {
+    if (isNull(variables.me)) {
         structDelete(session, "dpUser");
         location("login.cfm", false);
     }

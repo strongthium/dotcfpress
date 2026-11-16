@@ -2,10 +2,10 @@
 <cfscript>
 tpTerm = dp.term();
 tpPortfolio = val(dp.setting("portfolioPage")) ? dp.app().content.getPost(val(dp.setting("portfolioPage"))) : javacast("null", "");
-tpTrail = [ { name: isNull(tpPortfolio) ? "Portfolio" : dp.title(tpPortfolio), url: isNull(tpPortfolio) ? dp.link("/portfolio-item/") : dp.permalink(tpPortfolio) } ];
+tpTrail = [ { name: isNull(variables.tpPortfolio) ? "Portfolio" : dp.title(tpPortfolio), url: isNull(variables.tpPortfolio) ? dp.link("/portfolio-item/") : dp.permalink(tpPortfolio) } ];
 if (val(tpTerm.parent_id)) {
     tpParent = dp.app().content.getTermById(val(tpTerm.parent_id));
-    if (!isNull(tpParent)) arrayAppend(tpTrail, { name: dp.e(tpParent.name), url: dp.app().router.termUrl(tpParent) });
+    if (!isNull(variables.tpParent)) arrayAppend(tpTrail, { name: dp.e(tpParent.name), url: dp.app().router.termUrl(tpParent) });
 }
 arrayAppend(tpTrail, { name: dp.e(tpTerm.name), url: "" });
 </cfscript>

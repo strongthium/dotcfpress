@@ -79,7 +79,7 @@ component {
         var parent = val(arguments.page.parent_id ?: 0);
         for (var guard = 0; parent > 0 && guard < 10; guard++) {
             var p = variables.app.content.getPost(parent);
-            if (isNull(p)) break;
+            if (isNull(local.p)) break;
             arrayPrepend(parts, p.slug);
             parent = val(p.parent_id);
         }
@@ -101,7 +101,7 @@ component {
         var id = val(variables.app.options.get("site.postsPageId", 0));
         if (variables.app.options.get("site.homepage") == "page" && id > 0) {
             var p = variables.app.content.getPost(id);
-            if (!isNull(p)) return postUrl(p);
+            if (!isNull(local.p)) return postUrl(p);
         }
         return link("/");
     }
@@ -147,7 +147,7 @@ component {
         if (n == 0) {
             if (variables.app.options.get("site.homepage") == "page" && val(variables.app.options.get("site.homepagePageId", 0)) > 0) {
                 var front = variables.app.content.getPost(val(variables.app.options.get("site.homepagePageId")));
-                if (!isNull(front) && front.status == "published") return { type: "page", page: 1, post: front, isFront: true, path: raw };
+                if (!isNull(local.front) && front.status == "published") return { type: "page", page: 1, post: front, isFront: true, path: raw };
             }
             route.type = "home";
             return route;
@@ -172,38 +172,38 @@ component {
         if (n == 2 && first == ".well-known" && lCase(segments[2]) == "api-catalog") return { type: "apiCatalog", page: 1, path: raw };
         if (n == 2 && (first == "category" || first == "tag")) {
             var term = variables.app.content.getTerm(first == "category" ? "category" : "tag", segments[2]);
-            if (!isNull(term)) return { type: first, page: route.page, term: term, path: raw };
+            if (!isNull(local.term)) return { type: first, page: route.page, term: term, path: raw };
             return route;
         }
         // Another type's item (/portfolio-item/slug/), a term of another taxonomy (/portfolio-category/slug/), a type's listing (/portfolio-item/).
         var ofType = variables.app.types.byBase(first);
         if (n == 2 && !structIsEmpty(ofType)) {
             var item = variables.app.content.getBySlug(segments[2], ofType.key);
-            if (!isNull(item) && item.status == "published" && !isFuture(item)) return { type: "single", page: 1, post: item, path: raw };
+            if (!isNull(local.item) && item.status == "published" && !isFuture(item)) return { type: "single", page: 1, post: item, path: raw };
         }
         if (n == 1 && !structIsEmpty(ofType) && ofType.archive && isNull(variables.app.content.getPageByPath(segments)))
             return { type: "typeArchive", postType: ofType.key, page: route.page, path: raw };
         var ofTax = variables.app.types.taxonomyByBase(first);
         if (n == 2 && !structIsEmpty(ofTax) && !listFind("category,tag", ofTax.key)) {
             var t2 = variables.app.content.getTerm(ofTax.key, segments[2]);
-            if (!isNull(t2)) return { type: "taxonomy", taxonomy: ofTax.key, page: route.page, term: t2, path: raw };
+            if (!isNull(local.t2)) return { type: "taxonomy", taxonomy: ofTax.key, page: route.page, term: t2, path: raw };
         }
         if (n == 2 && first == "author") {
             var user = variables.app.users.getBySlug(segments[2]);
-            if (!isNull(user)) return { type: "author", page: route.page, author: user, path: raw };
+            if (!isNull(local.user)) return { type: "author", page: route.page, author: user, path: raw };
             return route;
         }
         if (n == 2 && first == "search") return { type: "search", query: urlDecode(segments[2]), page: route.page, path: raw };
 
         // A page by its path (parent/child/), then a post by its slug (the last part of any permalink structure).
         var page = variables.app.content.getPageByPath(segments);
-        if (!isNull(page)) {
+        if (!isNull(local.page)) {
             if (val(variables.app.options.get("site.postsPageId", 0)) == page.id && variables.app.options.get("site.homepage") == "page")
                 return { type: "posts", page: route.page, post: page, path: raw };
             return { type: "page", page: 1, post: page, path: raw };
         }
         var post = variables.app.content.getBySlug(segments[n], "post");
-        if (!isNull(post) && post.status == "published" && !isFuture(post)) {
+        if (!isNull(local.post) && post.status == "published" && !isFuture(post)) {
             // Another permalink spelling of a post: send it to its own.
             var own = postPath(post);
             if (lCase(own) != lCase(reReplace("/" & arrayToList(segments, "/") & "/", "/{2,}", "/", "all")))
@@ -212,7 +212,7 @@ component {
         }
 
         var redirect = variables.app.content.findRedirect(raw);
-        if (!isNull(redirect)) return { type: "redirect", to: redirect.to_path, code: redirect.code, page: 1, path: raw };
+        if (!isNull(local.redirect)) return { type: "redirect", to: redirect.to_path, code: redirect.code, page: 1, path: raw };
         return route;
     }
 

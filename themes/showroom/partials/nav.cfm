@@ -38,11 +38,11 @@ nvApp.content.preloadPosts(nvIds);
 nvHref = function(item) {
     if (val(item.postId ?: 0) > 0) {
         var p = nvApp.content.getPost(val(item.postId));
-        return isNull(p) || p.status != "published" ? "" : nvApp.router.postUrl(p);
+        return isNull(local.p) || p.status != "published" ? "" : nvApp.router.postUrl(p);
     }
     if (val(item.termId ?: 0) > 0) {
         var t = nvApp.content.getTermById(val(item.termId));
-        return isNull(t) ? "" : nvApp.router.termUrl(t);
+        return isNull(local.t) ? "" : nvApp.router.termUrl(t);
     }
     var u = trim(item.url ?: "");
     if (reFindNoCase("^\s*(javascript|data|vbscript):", u)) return "";
@@ -85,7 +85,7 @@ for (nvItem in nvItems) {
             nvDesc = trim(nvKid.description ?: "");
             if (val(nvKid.postId ?: 0)) {
                 nvKidPost = nvApp.content.getPost(val(nvKid.postId));
-                if (!isNull(nvKidPost)) {
+                if (!isNull(variables.nvKidPost)) {
                     // The picture's own alt text, from the media library.
                     if (val(nvKidPost.featured_media_id)) nvThumb = dp.image(val(nvKidPost.featured_media_id), { sizes: "(max-width: 1023px) 64px, 16rem" });
                     if (!len(nvDesc)) nvDesc = trim(nvKidPost.excerpt ?: "");

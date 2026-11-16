@@ -2,12 +2,12 @@
 <cfscript>
 id = val(url.id ?: (form.id ?: 0));
 post = id > 0 ? app.content.getPost(id) : javacast("null", "");
-if (id > 0 && isNull(post)) ui.redirect("posts.cfm", "That item no longer exists.", "bad");
-type = isNull(post) ? (app.types.exists(url.type ?: "post") ? lCase(url.type ?: "post") : "post") : post.type;
+if (id > 0 && isNull(variables.post)) ui.redirect("posts.cfm", "That item no longer exists.", "bad");
+type = isNull(variables.post) ? (app.types.exists(url.type ?: "post") ? lCase(url.type ?: "post") : "post") : post.type;
 typeInfo = app.types.get(type);
 supports = function(feature) { return app.types.supports(type, feature); };
 ui.require(type == "page" ? "pages" : "posts");
-if (!isNull(post) && !ui.can("pages") && post.author_id != me.id) ui.require("pages");
+if (!isNull(variables.post) && !ui.can("pages") && post.author_id != me.id) ui.require("pages");
 errors = [];
 // The fields a type's panels send (meta_<key>); everything else in the item's meta is kept as it was.
 metaKeys = "format,quoteAuthor,linkUrl,videoUrl,gallery,fields,layout,subtitle,role,company,rating,backTo";
@@ -26,7 +26,7 @@ if (cgi.request_method == "POST") {
     if (supports("parent")) input.parent_id = val(form.parent_id ?: 0);
     if (supports("order")) input.menu_order = val(form.menu_order ?: 0);
     if (supports("template")) input.template = form.template ?: "";
-    meta = isNull(post) ? {} : app.content.meta(post);
+    meta = isNull(variables.post) ? {} : app.content.meta(post);
     for (k in listToArray(metaKeys)) {
         if (!structKeyExists(form, "meta_" & k)) continue;
         v = form["meta_" & k];
@@ -54,7 +54,7 @@ if (cgi.request_method == "POST") {
     post.meta = serializeJSON(meta);
     structAppend(post, { id: id, word_count: 0, reading_minutes: 0, reading_level: "", reading_grade: "", analysis: "", author_id: me.id, parent_id: val(form.parent_id ?: 0), menu_order: val(form.menu_order ?: 0), template: form.template ?: "", updated_at: "", created_at: "" }, false);
 }
-if (isNull(post)) {
+if (isNull(variables.post)) {
     post = { id: 0, type: type, title: "", slug: "", content: "", excerpt: "", status: "draft", published_at: "", featured_media_id: 0,
              seo_title: "", seo_description: "", focus_keyword: "", canonical: "", noindex: 0, parent_id: 0, menu_order: 0, template: "", blocks: "", meta: "",
              word_count: 0, reading_minutes: 0, reading_level: "", reading_grade: "", analysis: "", author_id: me.id, updated_at: "", created_at: "" };
@@ -134,7 +134,7 @@ format = meta.format ?: "standard";
           <div class="panel-head"><h2>Gallery</h2><span class="muted small">Drag to reorder. The first image leads.</span></div>
           <div class="gallery-field" data-gallery-field>
             <input type="hidden" name="meta_gallery" value="#arrayToList(meta.gallery ?: [])#">
-            <div class="gallery-thumbs" data-gallery-thumbs><cfloop array="#meta.gallery ?: []#" item="gid"><cfset gm = app.media.get(val(gid))><cfif not isNull(gm)><figure class="gallery-thumb" draggable="true" data-id="#gm.id#"><img src="#ui.attr(app.media.fileUrl(gm, 320))#" alt=""><button type="button" data-remove title="Remove">×</button></figure></cfif></cfloop></div>
+            <div class="gallery-thumbs" data-gallery-thumbs><cfloop array="#meta.gallery ?: []#" item="gid"><cfset gm = app.media.get(val(gid))><cfif not isNull(variables.gm)><figure class="gallery-thumb" draggable="true" data-id="#gm.id#"><img src="#ui.attr(app.media.fileUrl(gm, 320))#" alt=""><button type="button" data-remove title="Remove">×</button></figure></cfif></cfloop></div>
             <button class="btn small" type="button" data-gallery-add>Add images</button>
           </div>
         </section>

@@ -41,7 +41,7 @@ component {
         var db = variables.app.db;
         var id = val(arguments.input.id ?: 0);
         var existing = id ? get(id) : javacast("null", "");
-        var username = normalizeUsername(arguments.input.username ?: (isNull(existing) ? "" : existing.username));
+        var username = normalizeUsername(arguments.input.username ?: (isNull(local.existing) ? "" : existing.username));
         var email = lCase(trim(arguments.input.email ?: ""));
         var name = trim(arguments.input.name ?: "");
         if (!reFind("^[a-z0-9][a-z0-9._-]{2,59}$", username))
@@ -54,11 +54,11 @@ component {
             if (db.scalar("SELECT COUNT(*) FROM {users} WHERE email = :e AND id <> :id", { e: email, id: { value: id, cfsqltype: "integer" } }, 0) > 0)
                 throw(type = "DotCFPress.Invalid", message = "Someone already uses that email address");
         }
-        if (!len(name)) name = isNull(existing) || !len(existing.name) ? username : existing.name;
-        var data = { username: username, email: email, name: name, bio: arguments.input.bio ?: (isNull(existing) ? "" : existing.bio) };
-        if (structKeyExists(arguments.input, "role") || isNull(existing))
+        if (!len(name)) name = isNull(local.existing) || !len(existing.name) ? username : existing.name;
+        var data = { username: username, email: email, name: name, bio: arguments.input.bio ?: (isNull(local.existing) ? "" : existing.bio) };
+        if (structKeyExists(arguments.input, "role") || isNull(local.existing))
             data.role = listFind("admin,editor,author", arguments.input.role ?: "") ? arguments.input.role : "author";
-        if (isNull(existing) || name != existing.name) {
+        if (isNull(local.existing) || name != existing.name) {
             var slug = util.slugify(name);
             if (!len(slug)) slug = util.slugify(username);
             var candidate = slug;
@@ -104,8 +104,8 @@ component {
         var who = lCase(trim(arguments.login));
         var row = variables.app.db.row("SELECT id, password_hash, totp_enabled FROM {users} WHERE username = :u OR (email <> '' AND email = :u)", { u: who });
         // The same work whether or not the name exists, so timing doesn't tell.
-        var ok = variables.app.util.verifyPassword(arguments.password, isNull(row) ? "dp1$25000$00$00" : row.password_hash);
-        if (isNull(row) || !ok) {
+        var ok = variables.app.util.verifyPassword(arguments.password, isNull(local.row) ? "dp1$25000$00$00" : row.password_hash);
+        if (isNull(local.row) || !ok) {
             failed();
             cflog(file = "dotcfpress", type = "warning", text = "Failed sign-in for #left(who, 100)# from #ip#");
             return { ok: false, needsCode: false, message: "That user name and password don't match." };
@@ -119,7 +119,7 @@ component {
         if (lockedOut()) return { ok: false, message: lockMessage() };
         var row = variables.app.db.row("SELECT id, totp_secret, totp_enabled, totp_last, recovery_codes FROM {users} WHERE id = :id",
             { id: { value: arguments.userId, cfsqltype: "integer" } });
-        if (isNull(row) || row.totp_enabled != 1) return { ok: false, message: "Sign in again." };
+        if (isNull(local.row) || row.totp_enabled != 1) return { ok: false, message: "Sign in again." };
         var c = trim(arguments.code);
         var step = variables.totp.check(revealSecret(row.totp_secret), c, val(row.totp_last));
         if (step > 0) {

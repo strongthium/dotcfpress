@@ -20,7 +20,7 @@ if (cgi.request_method == "POST") {
     }
 }
 f = id ? app.forms.get(id) : javacast("null", "");
-if (isNull(f)) f = { id: 0, title: form.title ?: "", slug: form.slug ?: "", fields: app.util.fromJson(form.fields ?: "[]", []), settings: app.forms.defaultSettings() };
+if (isNull(variables.f)) f = { id: 0, title: form.title ?: "", slug: form.slug ?: "", fields: app.util.fromJson(form.fields ?: "[]", []), settings: app.forms.defaultSettings() };
 pageTitle = f.id ? "Form: " & f.title : "New form";
 s = f.settings;
 </cfscript>

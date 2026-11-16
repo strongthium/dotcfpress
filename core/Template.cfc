@@ -103,7 +103,7 @@ component {
     /** The site logo (Settings, General) as an image, else the title. */
     public string function logo(string class = "") {
         var m = variables.app.media.get(val(variables.app.options.get("site.logoMediaId", 0)));
-        if (isNull(m)) return '<span class="#attr(arguments.class)#">#site()#</span>';
+        if (isNull(local.m)) return '<span class="#attr(arguments.class)#">#site()#</span>';
         return variables.app.media.picture(m, { alt: variables.app.options.get("site.title"), class: arguments.class, sizes: "240px", eager: true });
     }
 
@@ -173,7 +173,7 @@ component {
     /** {name, url} of the author ({} when unknown); name and url are escaped. */
     public struct function author(any p) {
         var u = variables.app.users.get(val(postOf(arguments).author_id));
-        if (isNull(u)) return {};
+        if (isNull(local.u)) return {};
         return { name: e(u.name), url: attr(variables.app.router.authorUrl(u)), bio: e(u.bio) };
     }
 
@@ -204,7 +204,7 @@ component {
         if (isArray(ids)) variables.app.media.preload(ids);
         for (var id in ids) {
             var m = variables.app.media.get(val(id));
-            if (!isNull(m)) arrayAppend(out, m);
+            if (!isNull(local.m)) arrayAppend(out, m);
         }
         return out;
     }
@@ -228,13 +228,13 @@ component {
     /** A media item (or its id) as a responsive <picture>; "" when there is none. opts as for the featured image. */
     public string function image(required any media, struct opts = {}) {
         var m = isStruct(arguments.media) ? arguments.media : variables.app.media.get(val(arguments.media));
-        return isNull(m) ? "" : variables.app.media.picture(m, arguments.opts);
+        return isNull(local.m) ? "" : variables.app.media.picture(m, arguments.opts);
     }
 
     /** A media item's file address (the largest WebP), for backgrounds and links. */
     public string function imageUrl(required any media, numeric minWidth = 0) {
         var m = isStruct(arguments.media) ? arguments.media : variables.app.media.get(val(arguments.media));
-        return isNull(m) ? "" : attr(variables.app.media.fileUrl(m, arguments.minWidth));
+        return isNull(local.m) ? "" : attr(variables.app.media.fileUrl(m, arguments.minWidth));
     }
 
     /** Published items for a template: { type, count, termId, order, exclude }. */
@@ -261,7 +261,7 @@ component {
     /** <picture> of the featured image. opts: sizes, class, eager (true for the main image at the top of a page). */
     public string function featuredImage(any p, struct opts = {}) {
         var m = variables.app.media.get(val(postOf(arguments).featured_media_id));
-        return isNull(m) ? "" : variables.app.media.picture(m, arguments.opts);
+        return isNull(local.m) ? "" : variables.app.media.picture(m, arguments.opts);
     }
 
     public numeric function readingTime(any p) { return val(postOf(arguments).reading_minutes); }
@@ -274,8 +274,8 @@ component {
         var older = variables.app.content.adjacent(x, false);
         var newer = variables.app.content.adjacent(x, true);
         return {
-            prev: isNull(older) ? {} : { title: e(older.title), url: attr(variables.app.router.postUrl(older)) },
-            next: isNull(newer) ? {} : { title: e(newer.title), url: attr(variables.app.router.postUrl(newer)) }
+            prev: isNull(local.older) ? {} : { title: e(older.title), url: attr(variables.app.router.postUrl(older)) },
+            next: isNull(local.newer) ? {} : { title: e(newer.title), url: attr(variables.app.router.postUrl(newer)) }
         };
     }
 
@@ -333,7 +333,7 @@ component {
         var ids = menuPostIds(items);
         variables.app.content.preloadPosts(ids);
         var parents = [];
-        for (var id in ids) { var p = variables.app.content.getPost(id); if (!isNull(p) && val(p.parent_id) > 0) arrayAppend(parents, p.parent_id); }
+        for (var id in ids) { var p = variables.app.content.getPost(id); if (!isNull(local.p) && val(p.parent_id) > 0) arrayAppend(parents, p.parent_id); }
         variables.app.content.preloadPosts(parents);
         return menuList(items, arguments.class, 0);
     }
@@ -392,7 +392,7 @@ component {
         var x = postOf(arguments);
         var pageUrl = variables.app.siteUrl() & variables.app.router.postUrl(x);
         var img = variables.app.media.get(val(x.featured_media_id));
-        var links = variables.app.social.shareLinks(pageUrl, x.title, isNull(img) || variables.app.media.isVector(img) ? "" : variables.app.siteUrl() & variables.app.media.shareUrl(img));
+        var links = variables.app.social.shareLinks(pageUrl, x.title, isNull(local.img) || variables.app.media.isVector(img) ? "" : variables.app.siteUrl() & variables.app.media.shareUrl(img));
         if (!arrayLen(links)) return "";
         var html = '<div class="share"><span class="share-label">#e(arguments.heading)#</span><ul>';
         for (var l in links) html &= '<li><a class="share-#l.id#" href="#attr(l.href)#" target="_blank" rel="noopener nofollow">#e(l.label)#</a></li>';
@@ -431,11 +431,11 @@ component {
     private string function menuHref(required struct item) {
         if (val(arguments.item.postId ?: 0) > 0) {
             var p = variables.app.content.getPost(val(arguments.item.postId));
-            return isNull(p) || p.status != "published" ? "" : variables.app.router.postUrl(p);
+            return isNull(local.p) || p.status != "published" ? "" : variables.app.router.postUrl(p);
         }
         if (val(arguments.item.termId ?: 0) > 0) {
             var t = variables.app.content.getTermById(val(arguments.item.termId));
-            return isNull(t) ? "" : variables.app.router.termUrl(t);
+            return isNull(local.t) ? "" : variables.app.router.termUrl(t);
         }
         var u = trim(arguments.item.url ?: "");
         if (reFindNoCase("^\s*javascript:", u)) return "";

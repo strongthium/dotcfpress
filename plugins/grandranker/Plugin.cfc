@@ -116,7 +116,7 @@ component extends="core.PluginBase" {
         var row = { title: title, status: "skipped", message: "Already imported", postId: 0 };
         var fingerprint = hash(arguments.item.title & "|" & arguments.item.content & "|" & arguments.item.image);
         var existing = findExisting(arguments.item.guid, title);
-        if (!isNull(existing)) {
+        if (!isNull(local.existing)) {
             row.postId = existing.id;
             if (existing.status == "trash") { row.message = "In the trash: not brought back"; return row; }
             var known = app.content.meta(existing).grandranker ?: {};
@@ -134,24 +134,24 @@ component extends="core.PluginBase" {
         html = reReplaceNoCase(html, "\son[a-z]+\s*=\s*(""[^""]*""|'[^']*')", "", "all");
         if (!len(html)) { row.status = "failed"; row.message = "The article has no text"; return row; }
 
-        var meta = isNull(existing) ? {} : app.content.meta(existing);
+        var meta = isNull(local.existing) ? {} : app.content.meta(existing);
         meta.grandranker = { guid: arguments.item.guid, hash: fingerprint, source: arguments.item.link, schema: schema };
-        var input = { id: isNull(existing) ? 0 : existing.id, type: "post", title: title, content: html, excerpt: util.stripHtml(arguments.item.description), meta: meta };
-        if (isNull(existing)) {
+        var input = { id: isNull(local.existing) ? 0 : existing.id, type: "post", title: title, content: html, excerpt: util.stripHtml(arguments.item.description), meta: meta };
+        if (isNull(local.existing)) {
             input.status = setting("postStatus") == "draft" ? "draft" : "published";
             var slug = listLast(reReplace(reReplace(arguments.item.link, "^https?://[^/]+", ""), "/+$", ""), "/");
             if (len(slug)) input.slug = slug;
             // A date still to come would schedule the post.
             if (isDate(arguments.item.date) && arguments.item.date <= now()) input.published_at = util.dbDate(arguments.item.date);
             var cat = len(trim(setting("category") ?: "")) ? app.content.getTerm("category", trim(setting("category"))) : javacast("null", "");
-            if (!isNull(cat)) input.categories = [cat.id];
+            if (!isNull(local.cat)) input.categories = [cat.id];
             var author = app.db.scalar("SELECT id FROM {users} WHERE role = 'admin' ORDER BY id", {}, 0);
             input.author_id = val(author);
         }
         var id = app.content.save(input, val(input.author_id ?: 0));
         row.postId = id;
-        row.status = isNull(existing) ? "imported" : "updated";
-        row.message = isNull(existing) ? (input.status == "published" ? "Published" : "Saved as a draft") : "Updated from the feed";
+        row.status = isNull(local.existing) ? "imported" : "updated";
+        row.message = isNull(local.existing) ? (input.status == "published" ? "Published" : "Saved as a draft") : "Updated from the feed";
 
         if (setting("featuredImage") == true && len(arguments.item.image)) {
             try { featuredImage(id, arguments.item.image, title); }
@@ -168,7 +168,7 @@ component extends="core.PluginBase" {
             if (isStruct(m) && (m.grandranker.guid ?: "") == arguments.guid) return variables.app.content.getPost(r.id);
         }
         var byTitle = db.row("SELECT id, meta FROM {posts} WHERE type = 'post' AND title = :t", { t: arguments.title });
-        if (!isNull(byTitle) && !structKeyExists(variables.app.util.fromJson(byTitle.meta, {}), "grandranker")) return variables.app.content.getPost(byTitle.id);
+        if (!isNull(local.byTitle) && !structKeyExists(variables.app.util.fromJson(byTitle.meta, {}), "grandranker")) return variables.app.content.getPost(byTitle.id);
         return javacast("null", "");
     }
 

@@ -70,7 +70,7 @@ component extends="core.PluginBase" {
         var app = variables.app;
         try {
             var f = app.forms.get(slug);
-            if (isNull(f)) f = app.forms.get(app.forms.save({ title: "Leads", slug: slug, fields: "[]", settings: serializeJSON({ store: true }) }));
+            if (isNull(local.f)) f = app.forms.get(app.forms.save({ title: "Leads", slug: slug, fields: "[]", settings: serializeJSON({ store: true }) }));
             var values = [:];
             for (var r in arguments.rows) values[r.label] = r.value;
             app.db.insert("form_entries", { form_id: f.id, data: serializeJSON(values), ip: app.util.clientIp(), user_agent: left(cgi.http_user_agent, 500),

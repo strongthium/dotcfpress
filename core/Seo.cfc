@@ -130,10 +130,10 @@ component {
 
         // Icons
         var icon = app.media.get(val(o.get("site.iconMediaId", 0)));
-        if (!isNull(icon) && app.media.isVector(icon)) {
+        if (!isNull(local.icon) && app.media.isVector(icon)) {
             // An SVG icon stays sharp at every size; iOS home screens need a PNG, so no apple-touch-icon from it.
             arrayAppend(tags, '<link rel="icon" href="#util.attr(app.media.fileUrl(icon))#" type="image/svg+xml">');
-        } else if (!isNull(icon)) {
+        } else if (!isNull(local.icon)) {
             arrayAppend(tags, '<link rel="icon" href="#util.attr(app.media.fileUrl(icon, 64))#">');
             arrayAppend(tags, '<link rel="apple-touch-icon" href="#util.attr(app.media.shareUrl(icon))#">');
         }
@@ -148,7 +148,7 @@ component {
             "og:url": len(canon) ? canon : app.siteUrl() & r.path,
             "og:locale": replace(o.get("site.language", "en"), "-", "_")
         };
-        if (!isNull(image)) {
+        if (!isNull(local.image)) {
             og["og:image"] = app.siteUrl() & app.media.shareUrl(image);
             og["og:image:width"] = image.variants.fallback.w ?: image.width;
             og["og:image:height"] = image.variants.fallback.h ?: image.height;
@@ -163,14 +163,14 @@ component {
         if (hasPost && arguments.ctx.post.type == "post") {
             for (var t in app.content.termsOf(arguments.ctx.post.id, "tag")) arrayAppend(tags, '<meta property="article:tag" content="#util.attr(t.name)#">');
         }
-        arrayAppend(tags, '<meta name="twitter:card" content="#isNull(image) ? 'summary' : 'summary_large_image'#">');
+        arrayAppend(tags, '<meta name="twitter:card" content="#isNull(local.image) ? 'summary' : 'summary_large_image'#">');
         if (hasPost && arguments.ctx.post.type == "post" && arguments.ctx.post.reading_minutes > 0) {
             arrayAppend(tags, '<meta name="twitter:label1" content="Reading time">');
             arrayAppend(tags, '<meta name="twitter:data1" content="#arguments.ctx.post.reading_minutes# min">');
         }
         arrayAppend(tags, app.social.metaTags(arguments.ctx), true);
 
-        arrayAppend(tags, '<script type="application/ld+json">' & util.js(jsonLd(arguments.ctx, title, desc, canon, isNull(image) ? {} : image)) & '</script>');
+        arrayAppend(tags, '<script type="application/ld+json">' & util.js(jsonLd(arguments.ctx, title, desc, canon, isNull(local.image) ? {} : image)) & '</script>');
         tags = app.hooks.applyFilters("head_tags", tags, { ctx: arguments.ctx });
         return arrayToList(tags, chr(10));
     }
@@ -186,14 +186,14 @@ component {
         var m = "";
         if (structKeyExists(arguments.ctx, "post") && listFind("single,page,posts", arguments.ctx.route.type)) {
             m = app.media.get(val(arguments.ctx.post.featured_media_id));
-            if (!isNull(m) && !app.media.isVector(m)) return m;
+            if (!isNull(local.m) && !app.media.isVector(m)) return m;
             for (var hit in reMatchNoCase("data-media-id=""(\d+)""", arguments.ctx.post.content)) {
                 m = app.media.get(val(reReplace(hit, "\D", "", "all")));
-                if (!isNull(m) && !app.media.isVector(m)) return m;
+                if (!isNull(local.m) && !app.media.isVector(m)) return m;
             }
         }
         m = app.media.get(val(app.options.get("seo.defaultImageMediaId", 0)));
-        if (!isNull(m) && !app.media.isVector(m)) return m;
+        if (!isNull(local.m) && !app.media.isVector(m)) return m;
         return javacast("null", "");
     }
 
@@ -214,9 +214,9 @@ component {
         var same = app.social.sameAs();
         if (arrayLen(same)) publisher["sameAs"] = same;
         var logo = app.media.get(val(o.get("seo.organizationLogoMediaId", 0)));
-        if (isNull(logo) || app.media.isVector(logo)) logo = app.media.get(val(o.get("site.logoMediaId", 0)));
+        if (isNull(local.logo) || app.media.isVector(logo)) logo = app.media.get(val(o.get("site.logoMediaId", 0)));
         // Google wants a raster logo (PNG, JPEG, WebP): an SVG one is left out of the structured data.
-        if (!isNull(logo) && !app.media.isVector(logo)) publisher[publisher["@type"] == "Person" ? "image" : "logo"] = { "@type": "ImageObject", "url": siteUrl & app.media.shareUrl(logo), "width": logo.width, "height": logo.height };
+        if (!isNull(local.logo) && !app.media.isVector(logo)) publisher[publisher["@type"] == "Person" ? "image" : "logo"] = { "@type": "ImageObject", "url": siteUrl & app.media.shareUrl(logo), "width": logo.width, "height": logo.height };
         arrayAppend(graph, publisher);
         arrayAppend(graph, {
             "@type": "WebSite", "@id": siteUrl & "/##website", "url": siteUrl & "/", "name": o.get("site.title"),
@@ -243,7 +243,7 @@ component {
                     "wordCount": p.word_count, "publisher": { "@id": publisherId }, "inLanguage": o.get("site.language", "en")
                 };
                 if (len(arguments.desc)) article["description"] = arguments.desc;
-                if (!isNull(author)) article["author"] = { "@type": "Person", "name": author.name, "url": siteUrl & app.router.authorUrl(author) };
+                if (!isNull(local.author)) article["author"] = { "@type": "Person", "name": author.name, "url": siteUrl & app.router.authorUrl(author) };
                 if (p.reading_minutes > 0) article["timeRequired"] = "PT#p.reading_minutes#M";
                 if (len(p.reading_level)) article["educationalLevel"] = p.reading_level;
                 if (!structIsEmpty(arguments.image)) article["image"] = { "@type": "ImageObject", "url": siteUrl & app.media.shareUrl(arguments.image), "width": arguments.image.width, "height": arguments.image.height };
@@ -284,7 +284,7 @@ component {
             case "page": case "posts":
                 var chain = [];
                 var p = arguments.ctx.post;
-                for (var guard = 0; !isNull(p) && guard < 10; guard++) {
+                for (var guard = 0; !isNull(local.p) && guard < 10; guard++) {
                     arrayPrepend(chain, { name: p.title, url: app.router.postUrl(p) });
                     p = val(p.parent_id) > 0 ? app.content.getPost(p.parent_id) : javacast("null", "");
                 }
@@ -294,7 +294,7 @@ component {
                 // The term under its parents.
                 var trail = [];
                 var tt = arguments.ctx.term;
-                for (var g = 0; !isNull(tt) && g < 6; g++) {
+                for (var g = 0; !isNull(local.tt) && g < 6; g++) {
                     arrayPrepend(trail, { name: tt.name, url: app.router.termUrl(tt) });
                     tt = val(tt.parent_id) > 0 ? app.content.getTermById(tt.parent_id) : javacast("null", "");
                 }
@@ -405,7 +405,7 @@ component {
                     for (var mm in reMatchNoCase("data-media-id=""(\d+)""", p.content)) arrayAppend(ids, val(reReplace(mm, "\D", "", "all")));
                     for (var id in ids) {
                         var m = app.media.get(id);
-                        if (!isNull(m)) arrayAppend(e.images, app.siteUrl() & app.media.fileUrl(m));
+                        if (!isNull(local.m)) arrayAppend(e.images, app.siteUrl() & app.media.fileUrl(m));
                     }
                 }
                 arrayAppend(entries, e);
@@ -471,7 +471,7 @@ component {
             var author = app.users.get(val(p.author_id));
             xml &= '<item><title>' & util.xml(p.title) & '</title><link>' & util.xml(link) & '</link><guid isPermaLink="false">' & util.xml(app.siteUrl() & "/?p=" & p.id) & '</guid>'
                 & '<pubDate>' & util.rfcDate(p.published_at) & '</pubDate>'
-                & (isNull(author) ? '' : '<dc:creator>' & util.xml(author.name) & '</dc:creator>')
+                & (isNull(local.author) ? '' : '<dc:creator>' & util.xml(author.name) & '</dc:creator>')
                 & '<description>' & util.xml(app.content.excerptOf(p, 55)) & '</description>';
             for (var c in app.content.termsOf(p.id, "category")) xml &= '<category>' & util.xml(c.name) & '</category>';
             if (o.get("feed.fullText", false)) xml &= '<content:encoded><![CDATA[' & replace(absoluteLinks(app.content.render(p)), "]]>", "]]]]><![CDATA[>", "all") & ']]></content:encoded>';

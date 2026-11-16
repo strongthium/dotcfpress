@@ -6,7 +6,7 @@
 tsApp = dp.app();
 tsReviews = [];
 tsTerm = tsApp.content.getTerm("category", trim(dp.setting("feedbackCategory")));
-if (!isNull(tsTerm)) tsReviews = tsApp.content.listPosts({ type: "post", termId: tsTerm.id, perPage: 200 }).items;
+if (!isNull(variables.tsTerm)) tsReviews = tsApp.content.listPosts({ type: "post", termId: tsTerm.id, perPage: 200 }).items;
 tsNames = {};
 for (tsR in tsReviews) tsNames[lCase(trim(tsR.title))] = true;
 tsShort = arrayFilter(tsApp.content.listPosts({ type: "testimonial", perPage: 200 }).items, function(x) { return !structKeyExists(tsNames, lCase(trim(x.title))); });

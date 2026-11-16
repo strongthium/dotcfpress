@@ -52,7 +52,7 @@ component {
             var a = duplicate(arguments.args);
             a.value = v;
             var result = invoke(h.target, h.method, a);
-            if (!isNull(result)) v = result;
+            if (!isNull(local.result)) v = result;
         }
         return v;
     }
@@ -81,7 +81,7 @@ component {
                 }
                 var h = variables.shortcodes[tag];
                 var html = invoke(h.target, h.method, { attrs: parseAttributes(attrText), content: inner, tag: tag });
-                html = isNull(html) ? "" : toString(html);
+                html = isNull(local.html) ? "" : toString(html);
                 // left(…, 0) is an error: a shortcode at the very start has nothing before it.
                 out = (m.pos[1] > 1 ? left(out, m.pos[1] - 1) : "") & html & mid(out, m.pos[1] + whole, len(out));
                 pos = m.pos[1] + len(html);

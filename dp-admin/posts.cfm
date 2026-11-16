@@ -12,7 +12,7 @@ singular = lCase(typeInfo.singular);
 if (cgi.request_method == "POST") {
     id = val(form.id ?: 0);
     p = app.content.getPost(id);
-    if (!isNull(p) && (ui.can("pages") || p.author_id == me.id)) {
+    if (!isNull(variables.p) && (ui.can("pages") || p.author_id == me.id)) {
         switch (form.action ?: "") {
             case "trash": app.content.setStatus(id, "trash"); ui.flash("Moved to the trash."); break;
             case "restore": app.content.setStatus(id, "draft"); ui.flash("Restored as a draft."); break;

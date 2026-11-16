@@ -39,7 +39,7 @@ component {
         var chosen = [];
         for (var slug in variables.util.splitList(a.category)) {
             var t = variables.app.content.getTerm(tax, slug);
-            if (!isNull(t)) arrayAppend(chosen, t);
+            if (!isNull(local.t)) arrayAppend(chosen, t);
         }
         var termIds = [];
         for (var c in chosen) for (var tid in variables.app.content.withChildren(c.id)) arrayAppend(termIds, tid);
@@ -88,7 +88,7 @@ component {
             var href = attr(variables.app.router.postUrl(p));
             var img = "";
             var m = variables.app.media.get(val(p.featured_media_id));
-            if (!isNull(m)) img = variables.app.media.picture(m, { sizes: (type == "featured" && i == 1) ? "(min-width: 60rem) 66vw, 100vw" : sizes, alt: len(m.alt) ? m.alt : p.title });
+            if (!isNull(local.m)) img = variables.app.media.picture(m, { sizes: (type == "featured" && i == 1) ? "(min-width: 60rem) 66vw, 100vw" : sizes, alt: len(m.alt) ? m.alt : p.title });
             var catText = arrayToList(arrayMap(cats, function(x) { return x.name; }), ", ");
             var info = "";
             if (a.details == "category" && len(catText)) info = '<p class="dp-pf-cats">#e(catText)#</p>';
@@ -113,7 +113,7 @@ component {
         var opts = { type: "testimonial", perPage: min(100, max(1, val(a.count))), order: orderBy(a.order) };
         if (len(a.category)) {
             var t = variables.app.content.getTerm("testimonial-category", a.category);
-            if (isNull(t)) return "";
+            if (isNull(local.t)) return "";
             opts.termId = t.id;
         }
         var items = variables.app.content.listPosts(opts).items;
@@ -126,7 +126,7 @@ component {
             var meta = variables.app.content.meta(p);
             var photo = "";
             var m = variables.app.media.get(val(p.featured_media_id));
-            if (!isNull(m)) photo = variables.app.media.picture(m, { sizes: "4rem", class: "dp-t-photo", alt: "" });
+            if (!isNull(local.m)) photo = variables.app.media.picture(m, { sizes: "4rem", class: "dp-t-photo", alt: "" });
             var stars = val(meta.rating ?: 0);
             var who = '<strong class="dp-t-name">#e(p.title)#</strong>';
             var role = trim((meta.role ?: "") & (len(meta.role ?: "") && len(meta.company ?: "") ? ", " : "") & (meta.company ?: ""));
@@ -148,7 +148,7 @@ component {
         var opts = { type: "post", perPage: min(30, max(1, val(a.count))) };
         if (len(a.category)) {
             var t = variables.app.content.getTerm("category", a.category);
-            if (isNull(t)) return "";
+            if (isNull(local.t)) return "";
             opts.termId = t.id;
         }
         var items = variables.app.content.listPosts(opts).items;
@@ -161,7 +161,7 @@ component {
             var img = "";
             if (a.image == "yes" && layout != "minimal") {
                 var m = variables.app.media.get(val(p.featured_media_id));
-                if (!isNull(m)) img = '<a class="dp-blog-media" href="#href#" tabindex="-1" aria-hidden="true">' & variables.app.media.picture(m, { sizes: layout == "list" ? "(min-width: 60rem) 30vw, 100vw" : "(min-width: 60rem) #int(100 / cols)#vw, 100vw", alt: "" }) & '</a>';
+                if (!isNull(local.m)) img = '<a class="dp-blog-media" href="#href#" tabindex="-1" aria-hidden="true">' & variables.app.media.picture(m, { sizes: layout == "list" ? "(min-width: 60rem) 30vw, 100vw" : "(min-width: 60rem) #int(100 / cols)#vw, 100vw", alt: "" }) & '</a>';
             }
             var d = variables.util.parseDbDate(p.published_at);
             var date = a.date == "yes" && isDate(d) ? '<time datetime="#attr(variables.util.isoDate(p.published_at))#">#e(dateFormat(d, variables.app.options.get("site.dateFormat", "mmmm d, yyyy")))#</time>' : "";

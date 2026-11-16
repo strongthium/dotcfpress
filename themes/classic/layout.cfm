@@ -19,14 +19,14 @@ footerImage = dp.app().media.get(val(dp.setting("footerImage")));
 // Appearance, Customize, Footer: a page whose content is the footer's (columns of logos, badges and text).
 footerContent = "";
 footerPage = val(dp.setting("footerPage")) ? dp.app().content.getPost(val(dp.setting("footerPage"))) : javacast("null", "");
-if (!isNull(footerPage) && footerPage.status != "trash") footerContent = dp.app().content.render(footerPage);
+if (!isNull(variables.footerPage) && footerPage.status != "trash") footerContent = dp.app().content.render(footerPage);
 // Page transitions: the veil's picture (the setting's, else the logo).
 transitions = dp.setting("pageTransitions") == true;
 veil = "";
 if (transitions) {
     veilMedia = dp.app().media.get(val(dp.setting("transitionImage")) ?: 0);
-    if (isNull(veilMedia)) veilMedia = dp.app().media.get(val(dp.app().options.get("site.logoMediaId", 0)));
-    if (!isNull(veilMedia)) veil = '<img src="' & dp.attr(dp.app().media.fileUrl(veilMedia, 640)) & '" alt="" width="' & veilMedia.width & '" height="' & veilMedia.height & '" decoding="async">';
+    if (isNull(variables.veilMedia)) veilMedia = dp.app().media.get(val(dp.app().options.get("site.logoMediaId", 0)));
+    if (!isNull(variables.veilMedia)) veil = '<img src="' & dp.attr(dp.app().media.fileUrl(veilMedia, 640)) & '" alt="" width="' & veilMedia.width & '" height="' & veilMedia.height & '" decoding="async">';
 }
 </cfscript>
 <cfoutput><!doctype html>
@@ -121,7 +121,7 @@ if (transitions) {
   <cfelse>
   <div class="wrap footer-columns">
     <div class="footer-col footer-brand">
-      <cfif isNull(footerImage)><a class="brand" href="/" rel="home">#dp.logo("brand-logo")#</a><cfelse>#dp.app().media.picture(footerImage, { sizes: "12rem", class: "footer-image" })#</cfif>
+      <cfif isNull(variables.footerImage)><a class="brand" href="/" rel="home">#dp.logo("brand-logo")#</a><cfelse>#dp.app().media.picture(footerImage, { sizes: "12rem", class: "footer-image" })#</cfif>
       <cfif len(dp.site("tagline"))><p>#dp.site("tagline")#</p></cfif>
     </div>
     <cfif len(trim(dp.setting("footerAbout")))>

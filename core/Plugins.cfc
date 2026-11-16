@@ -71,7 +71,7 @@ component {
 
     public void function deactivate(required string slug) {
         var p = instance(arguments.slug);
-        if (!isNull(p)) {
+        if (!isNull(local.p)) {
             try { p.deactivate(); } catch (any ignored) {}
         }
         var list = arrayFilter(active(), function(s) { return s != slug; });

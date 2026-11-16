@@ -114,7 +114,7 @@ component {
             if (!isStruct(node) || !structKeyExists(node, key)) return arguments.fallback;
             node = node[key];
         }
-        return isNull(node) ? arguments.fallback : node;
+        return isNull(local.node) ? arguments.fallback : node;
     }
 
     /** Saves a top-level group ("seo") or one key in it ("seo.titleTemplate"). */

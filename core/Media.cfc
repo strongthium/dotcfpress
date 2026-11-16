@@ -27,8 +27,8 @@ component {
         var key = int(arguments.id);
         if (!structKeyExists(cache, key)) {
             var m = variables.app.db.row("SELECT * FROM {media} WHERE id = :id", { id: { value: key, cfsqltype: "integer" } });
-            if (!isNull(m)) m.variants = variables.app.util.fromJson(m.variants, {});
-            cache[key] = isNull(m) ? false : m;
+            if (!isNull(local.m)) m.variants = variables.app.util.fromJson(m.variants, {});
+            cache[key] = isNull(local.m) ? false : m;
         }
         return isStruct(cache[key]) ? cache[key] : javacast("null", "");
     }
@@ -155,9 +155,9 @@ component {
     public numeric function importFile(required string sourcePath, required string originalName, numeric userId = 0, struct opts = {}) {
         var o = duplicate(arguments.opts);
         var from = val(o.metaFrom ?: 0) > 0 ? get(val(o.metaFrom)) : javacast("null", "");
-        if (!isNull(from)) o.describe = false;
+        if (!isNull(local.from)) o.describe = false;
         var id = storeFile(prepareFile(arguments.sourcePath, arguments.originalName, arguments.userId, o), o);
-        if (!isNull(from)) {
+        if (!isNull(local.from)) {
             copyDetails(id, from.id);
             try { variables.app.ai.embedImageMeta(id); }
             catch (any e) { cflog(file = "dotcfpress", type = "warning", text = "Writing metadata into media #id# failed: #e.message#"); }
@@ -168,7 +168,7 @@ component {
     /** Gives an item another one's title, alt text, caption, description and tags (and who described them). */
     public void function copyDetails(required numeric toId, required numeric fromId) {
         var src = get(arguments.fromId);
-        if (isNull(src) || isNull(get(arguments.toId))) return;
+        if (isNull(local.src) || isNull(get(arguments.toId))) return;
         variables.app.db.update("media", arguments.toId, { title: src.title, alt: src.alt, caption: src.caption ?: "",
             description: src.description ?: "", tags: len(src.tags ?: "") ? src.tags : "[]", described_by: src.described_by });
     }
@@ -350,7 +350,7 @@ component {
 
     public void function delete(required numeric id) {
         var m = get(arguments.id);
-        if (isNull(m)) return;
+        if (isNull(local.m)) return;
         var files = [m.file];
         if (isStruct(m.variants)) {
             for (var v in m.variants.webp ?: []) arrayAppend(files, v.file);
@@ -433,7 +433,7 @@ component {
         var total = 0;
         for (var pid in postIds) {
             var p = app.content.getPost(val(pid));
-            if (isNull(p)) continue;
+            if (isNull(local.p)) continue;
             total += hits[pid];
             arrayAppend(posts, { id: p.id, title: len(trim(p.title)) ? p.title : "(no title)", type: p.type, status: p.status, count: hits[pid],
                 featured: p.featured_media_id == arguments.id, path: p.status == "published" ? app.router.postPath(p) : "" });
@@ -453,8 +453,8 @@ component {
         var p = app.content.getPost(arguments.postId);
         var from = get(arguments.fromId);
         var to = get(arguments.toId);
-        if (isNull(p)) throw(type = "DotCFPress.Invalid", message = "That page no longer exists.");
-        if (isNull(from) || isNull(to)) throw(type = "DotCFPress.Invalid", message = "That image no longer exists.");
+        if (isNull(local.p)) throw(type = "DotCFPress.Invalid", message = "That page no longer exists.");
+        if (isNull(local.from) || isNull(local.to)) throw(type = "DotCFPress.Invalid", message = "That image no longer exists.");
         if (left(to.mime, 6) != "image/") throw(type = "DotCFPress.Invalid", message = "Choose an image to put in its place.");
         var byFile = filesIndex();
         var refs = refsInPost(p, byFile);
@@ -463,7 +463,7 @@ component {
         var pairs = pathPairs(from, to);
         var input = { id: p.id };
         var layout = app.blocks.parse(p.blocks ?: "");
-        if (!isNull(layout) && arrayLen(layout.sections)) {
+        if (!isNull(local.layout) && arrayLen(layout.sections)) {
             input.blocks = swapInNode(layout, from, to, pairs);
         } else {
             var html = swapInHtml(p.content ?: "", from, to, pairs);
@@ -496,7 +496,7 @@ component {
     public struct function rename(required numeric id, required string name) {
         var app = variables.app;
         var m = get(arguments.id);
-        if (isNull(m)) throw(type = "DotCFPress.Invalid", message = "That file no longer exists.");
+        if (isNull(local.m)) throw(type = "DotCFPress.Invalid", message = "That file no longer exists.");
         var oldStem = stemOf(m);
         var wanted = app.util.slugify(reReplaceNoCase(trim(arguments.name), "\.(jpe?g|png|webp|gif|svg|pdf)$", "", "one"), 60);
         if (!len(wanted)) throw(type = "DotCFPress.Invalid", message = "Give the file a name with some letters or numbers.");
@@ -631,7 +631,7 @@ component {
     private struct function refsInPost(required struct post, required struct byFile) {
         var counts = {};
         var layout = variables.app.blocks.parse(arguments.post.blocks ?: "");
-        if (!isNull(layout) && arrayLen(layout.sections)) refsInNode(layout, counts, arguments.byFile);
+        if (!isNull(local.layout) && arrayLen(layout.sections)) refsInNode(layout, counts, arguments.byFile);
         else refsInHtml(arguments.post.content ?: "", counts, arguments.byFile);
         var meta = variables.app.util.fromJson(arguments.post.meta ?: "", {});
         if (isStruct(meta) && structKeyExists(meta, "gallery")) {
@@ -652,7 +652,7 @@ component {
                 else refsInNode(v, arguments.counts, arguments.byFile);
             }
         } else if (isArray(arguments.node)) {
-            for (var x in arguments.node) if (!isNull(x)) refsInNode(x, arguments.counts, arguments.byFile);
+            for (var x in arguments.node) if (!isNull(local.x)) refsInNode(x, arguments.counts, arguments.byFile);
         }
     }
 
@@ -881,7 +881,7 @@ component {
         for (var tag in reMatchNoCase("<img\b[^>]*\bdata-media-id=""\d+""[^>]*>", out)) {
             var id = val(reReplace(tag, "^[\s\S]*data-media-id=""(\d+)""[\s\S]*$", "\1"));
             var m = get(id);
-            if (isNull(m)) continue;
+            if (isNull(local.m)) continue;
             var opts = {};
             if (reFindNoCase("\balt=""", tag)) opts.alt = decodeAttr(reReplaceNoCase(tag, "^[\s\S]*\balt=""([^""]*)""[\s\S]*$", "\1"));
             if (reFindNoCase("\bclass=""", tag)) opts.class = reReplaceNoCase(tag, "^[\s\S]*\bclass=""([^""]*)""[\s\S]*$", "\1");
