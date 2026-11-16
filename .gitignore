@@ -2,6 +2,11 @@
 uploads/*
 !uploads/.gitkeep
 
+.well-known/
+LiveSearchSiteAuth.xml
+bimi/
+*.html
+
 # Working files.
 out/
 
