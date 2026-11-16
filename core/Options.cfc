@@ -38,6 +38,7 @@ component {
                 "separator": "–",
                 "homeDescription": "",
                 "noindexArchives": false,
+                "noindexAuthors": true,
                 "noindexSearch": true,
                 "organizationType": "Organization",
                 "organizationName": "",

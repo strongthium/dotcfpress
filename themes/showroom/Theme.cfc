@@ -23,6 +23,21 @@ component extends="core.ThemeBase" {
         h.addShortcode("sr_icon", this, "scIcon");
         h.addFilter("body_class", this, "bodyClasses");
         h.addAction("head", this, "headTags");
+        h.addAction("template_redirect", this, "portfolioArchive");
+    }
+
+    /**
+     * /portfolio-item/ lists every project, as the Portfolio page (theme setting) does: once that page is set and
+     * published, the listing moves there for good (301), so search engines see one page and not two copies.
+     */
+    public void function portfolioArchive(struct route = {}) {
+        var r = arguments.route;
+        if ((r.type ?: "") != "typeArchive" || (r.postType ?: "") != "portfolio") return;
+        var id = val(setting("portfolioPage"));
+        if (id <= 0) return;
+        var page = variables.app.content.getPost(id);
+        if (isNull(local.page) || page.status != "published") return;
+        cflocation(url = variables.app.router.postUrl(page), addtoken = false, statuscode = 301);
     }
 
     // ---------------------------------------------------------------- hooks

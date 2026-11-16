@@ -26,6 +26,7 @@ spAfterId = val(dp.meta("after", spPost, 0));
 spAfter = spApp.media.get(spAfterId ? spAfterId : val(spPost.featured_media_id));
 spAdj = dp.adjacent();
 spRelated = dp.related(spPost, 3);
+spTags = spApp.content.termsOf(spPost.id, "portfolio-tag");
 spPhone = trim(dp.setting("phone"));
 spIcon = function(n) { return trim(spApp.hooks.doShortcodes(' [sr_icon name="' & n & '"]')); };
 spTo = function(u) { u = trim(u); return reFindNoCase("^(https?:|mailto:|tel:)", u) ? dp.attr(u) : dp.link(u); };
@@ -56,6 +57,13 @@ spTo = function(u) { u = trim(u); return reFindNoCase("^(https?:|mailto:|tel:)",
       <a class="link-arrow" href="#spPortfolioUrl#">Back to the portfolio #spIcon("arrow")#</a>
     </aside>
   </div>
+
+  <cfif arrayLen(spTags)>
+  <nav class="container project-tags" aria-labelledby="project-tags-title">
+    <h2 id="project-tags-title">More projects like this</h2>
+    <ul class="tag-list"><cfloop array="#spTags#" item="spT"><li><a href="#spApp.router.termUrl(spT)#">#dp.e(spT.name)#</a></li></cfloop></ul>
+  </nav>
+  </cfif>
 
   <cfif arrayLen(spImages)>
   <section class="section section--alt" aria-labelledby="gallery-title">

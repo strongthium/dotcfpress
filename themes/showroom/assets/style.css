@@ -748,3 +748,13 @@ h2.sr-title.sr-center { font-size: clamp(1.75rem, 3.2vw, 2.25rem); letter-spacin
 .topbar .container > ul > li { min-width: 0; }
 .topbar .container > ul > li.hide-md span { overflow: hidden; text-overflow: ellipsis; }
 .topbar .container > ul > li:not(.hide-md) { flex: none; }
+
+/* Portfolio tags: the chips on a project ("More projects like this") and the other tags on a tag's page. */
+.tag-list { display: flex; flex-wrap: wrap; gap: 8px 10px; margin: 0; padding: 0; list-style: none; }
+.tag-list a { display: inline-block; padding: 7px 14px; border: 1px solid #d9cfbd; border-radius: 999px; background: #fff; color: var(--ink); font-size: .875rem; text-decoration: none; }
+.tag-list a:hover, .tag-list a:focus-visible { border-color: var(--gold); color: var(--maroon); }
+.tag-list a[aria-current="page"] { border-color: var(--gold); background: var(--gold); color: #fff; }
+.project-tags { padding-top: 8px; padding-bottom: 40px; }
+.project-tags h2, .sr-tag-cloud h2 { margin: 0 0 14px; font-size: 1.125rem; }
+.sr-tag-cloud { padding-top: 0; }
+

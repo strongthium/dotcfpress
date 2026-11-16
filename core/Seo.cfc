@@ -30,8 +30,17 @@ component {
                 else if (len(trim(p.seo_title))) template = p.seo_title;
                 title = p.title;
                 break;
-            case "category": case "tag":
+            case "category": case "tag": case "taxonomy":
+                // A term under another carries its parent's name ("Painted Cabinets – Kitchen Reface"), so two terms
+                // of the same name under different parents don't share a title.
                 title = arguments.ctx.term.name;
+                if (val(arguments.ctx.term.parent_id) > 0) {
+                    var parent = app.content.getTermById(val(arguments.ctx.term.parent_id));
+                    if (!isNull(local.parent)) title &= " " & sep & " " & parent.name;
+                }
+                break;
+            case "typeArchive":
+                title = app.types.get(r.postType).label;
                 break;
             case "author":
                 title = arguments.ctx.author.name;
@@ -64,6 +73,12 @@ component {
             d = len(app.options.get("seo.homeDescription", "")) ? app.options.get("seo.homeDescription") : app.options.get("site.tagline", "");
         } else if (listFind("category,tag", r.type)) {
             d = len(arguments.ctx.term.description) ? arguments.ctx.term.description : "Articles about " & arguments.ctx.term.name & ".";
+        } else if (r.type == "taxonomy") {
+            var kinds = arrayToList(arrayMap(app.types.taxonomy(r.taxonomy).types, function(k) { return lCase(app.types.get(k).label); }), " and ");
+            d = len(arguments.ctx.term.description) ? arguments.ctx.term.description
+                : arguments.ctx.term.name & ": " & kinds & " from " & app.options.get("site.title", "") & ".";
+        } else if (r.type == "typeArchive") {
+            d = app.types.get(r.postType).label & " from " & app.options.get("site.title", "") & ". " & app.options.get("site.tagline", "");
         } else if (r.type == "author") {
             d = arguments.ctx.author.bio;
         }
@@ -81,7 +96,8 @@ component {
                 if (r.type == "posts") path = app.router.paged(path, r.page);
                 break;
             case "home": path = app.router.paged("/", r.page); break;
-            case "category": case "tag": path = app.router.paged(app.router.termUrl(arguments.ctx.term), r.page); break;
+            case "category": case "tag": case "taxonomy": path = app.router.paged(app.router.termUrl(arguments.ctx.term), r.page); break;
+            case "typeArchive": path = app.router.paged("/" & app.types.get(r.postType).base & "/", r.page); break;
             case "author": path = app.router.paged(app.router.authorUrl(arguments.ctx.author), r.page); break;
             default: return "";
         }
@@ -93,7 +109,9 @@ component {
         var r = arguments.ctx.route;
         if (listFind("notfound,error", r.type)) return true;
         if (r.type == "search") return o.get("seo.noindexSearch", true);
-        if (listFind("category,tag,author", r.type)) return o.get("seo.noindexArchives", false);
+        // An author's page repeats the blog when one person writes it: kept out unless Settings, SEO says otherwise.
+        if (r.type == "author") return o.get("seo.noindexArchives", false) || o.get("seo.noindexAuthors", true);
+        if (listFind("category,tag,taxonomy,typeArchive", r.type)) return o.get("seo.noindexArchives", false);
         if (structKeyExists(arguments.ctx, "post") && listFind("single,page,posts", r.type)) return arguments.ctx.post.noindex == 1;
         return false;
     }
@@ -115,7 +133,7 @@ component {
         if (noindex(arguments.ctx)) arrayAppend(tags, '<meta name="robots" content="noindex, follow">');
         else arrayAppend(tags, '<meta name="robots" content="index, follow, max-image-preview:large, max-snippet:-1, max-video-preview:-1">');
         if (len(canon)) arrayAppend(tags, '<link rel="canonical" href="#util.attr(canon)#">');
-        if (r.type == "home" || r.type == "posts" || listFind("category,tag,author", r.type)) {
+        if (r.type == "home" || r.type == "posts" || listFind("category,tag,author,taxonomy,typeArchive", r.type)) {
             var p = arguments.ctx.pagination;
             var base = r.type == "home" ? "/" : reReplace(reReplace(canon, "^https?://[^/]+", ""), "page/\d+/$", "");
             if (p.page > 1) arrayAppend(tags, '<link rel="prev" href="#util.attr(app.siteUrl() & app.router.paged(base, p.page - 1))#">');

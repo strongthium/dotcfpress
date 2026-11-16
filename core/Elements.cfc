@@ -30,7 +30,7 @@ component {
     // ---------------------------------------------------------------- portfolio
 
     public string function scPortfolio(struct attrs = {}) {
-        var a = attrsWith(arguments.attrs, { type: "standard", columns: 3, category: "", filter: "no", count: 12, show: 0, more: "no",
+        var a = attrsWith(arguments.attrs, { type: "standard", columns: 3, category: "", tag: "", filter: "no", count: 12, show: 0, more: "no",
             ratio: "square", gap: "normal", order: "menu", hover: "zoom", details: "category", title: "" });
         var type = pick(a.type, "standard,gallery,masonry,pinterest,list,featured,carousel", "standard");
         var cols = min(6, max(1, val(a.columns)));
@@ -44,7 +44,21 @@ component {
         var termIds = [];
         for (var c in chosen) for (var tid in variables.app.content.withChildren(c.id)) arrayAppend(termIds, tid);
         if (arrayLen(chosen) && !arrayLen(termIds)) return "";
-        var items = variables.app.content.listPosts({ type: "portfolio", termIds: termIds, perPage: min(500, max(1, val(a.count))), order: orderBy(a.order) }).items;
+        // Portfolio tags (slugs): only projects with one of them (and in the chosen categories, when there are some).
+        var tagIds = [];
+        for (var tagSlug in variables.util.splitList(a.tag)) {
+            var tg = variables.app.content.getTerm("portfolio-tag", tagSlug);
+            if (!isNull(local.tg)) arrayAppend(tagIds, tg.id);
+        }
+        if (len(trim(a.tag)) && !arrayLen(tagIds)) return "";
+        var listOpts = { type: "portfolio", termIds: arrayLen(tagIds) ? tagIds : termIds, perPage: min(500, max(1, val(a.count))), order: orderBy(a.order) };
+        var items = variables.app.content.listPosts(listOpts).items;
+        if (arrayLen(tagIds) && arrayLen(termIds)) {
+            listOpts.termIds = termIds;
+            listOpts.perPage = 500;
+            var inCats = arrayMap(variables.app.content.listPosts(listOpts).items, function(x) { return x.id; });
+            items = arrayFilter(items, function(x) { return arrayFind(inCats, x.id) > 0; });
+        }
         if (!arrayLen(items)) return "";
         var termsByPost = termsFor(items, tax);
         var parents = parentMap(tax);

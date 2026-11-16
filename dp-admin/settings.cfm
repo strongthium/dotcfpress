@@ -39,7 +39,7 @@ if (cgi.request_method == "POST") {
             case "seo":
                 o.update("seo", {
                     titleTemplate: form.titleTemplate ?: "{title} {sep} {site}", homeTitle: form.homeTitle ?: "{site} {sep} {tagline}", separator: left(trim(form.separator ?: "–"), 3),
-                    homeDescription: trim(form.homeDescription ?: ""), noindexArchives: bool("noindexArchives"), noindexSearch: bool("noindexSearch"),
+                    homeDescription: trim(form.homeDescription ?: ""), noindexArchives: bool("noindexArchives"), noindexAuthors: bool("noindexAuthors"), noindexSearch: bool("noindexSearch"),
                     organizationType: (form.organizationType ?: "") == "Person" ? "Person" : "Organization", organizationName: trim(form.organizationName ?: ""),
                     organizationLogoMediaId: val(form.organizationLogoMediaId ?: 0), defaultImageMediaId: val(form.defaultImageMediaId ?: 0),
                     verifyGoogle: trim(form.verifyGoogle ?: ""), verifyBing: trim(form.verifyBing ?: ""), verifyYandex: trim(form.verifyYandex ?: ""), verifyPinterest: trim(form.verifyPinterest ?: ""),
@@ -162,7 +162,8 @@ ai = o.get("ai", {});
       #ui.field("Separator", ui.input("separator", o.get("seo.separator"), { class: "short" }), "", "f-separator")#
       #ui.field("Home page description", ui.textarea("homeDescription", o.get("seo.homeDescription"), { rows: 2 }), "120–155 characters.", "f-homeDescription")#
       #ui.toggle("noindexSearch", o.get("seo.noindexSearch"), "Keep search results out of search engines")#
-      #ui.toggle("noindexArchives", o.get("seo.noindexArchives"), "Keep category, tag and author pages out of search engines")#
+      #ui.toggle("noindexArchives", o.get("seo.noindexArchives"), "Keep category and tag pages (and portfolio ones) out of search engines")#
+      #ui.toggle("noindexAuthors", o.get("seo.noindexAuthors"), "Keep author pages out of search engines (they repeat the blog when one person writes it)")#
       #ui.toggle("breadcrumbs", o.get("seo.breadcrumbs"), "Breadcrumbs in structured data")#
       #ui.toggle("autoRedirects", o.get("seo.autoRedirects"), "Redirect a published page's old address when it changes")#
       <h2>Who publishes the site</h2>
