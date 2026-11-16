@@ -4,6 +4,7 @@ uploads/*
 
 .well-known/
 LiveSearchSiteAuth.xml
+BingSiteAuth.xml
 bimi/
 *.html
 
