@@ -799,3 +799,7 @@ html:not(.js) .search-toggle, .search-toggle[hidden] { display: none; }
 .search-dialog__close { position: absolute; top: 10px; right: 10px; width: 44px; height: 44px; border: 1px solid rgba(255,255,255,.4); }
 .search-dialog__close:hover { border-color: var(--cream); }
 .search-dialog__close svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 2; }
+
+/* Phone numbers: never underlined (the line runs through the dashes and reads oddly), not even on hover; they keep
+   their link colour and its hover colour. !important: the footer, card and text link rules underline on hover. */
+a[href^="tel:"], a[href^="tel:"]:hover, a[href^="tel:"]:focus-visible { text-decoration: none !important; }
