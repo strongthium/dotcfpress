@@ -8,6 +8,8 @@ lyBody = dp.body();
 // The contact band: on by default; not on Canvas pages, error pages, or where the layout already ends with one.
 lyTemplate = dp.isPage() ? dp.post().template : "";
 lyBand = dp.setting("band") == true and not dp.is404() and not dp.isError() and lyTemplate neq "page-canvas.cfm" and not findNoCase("sr-contact-band", lyBody);
+// The search button and its dialog (Customize, Header).
+lySearch = dp.setting("search") == true;
 lyAreas = arrayToList(arrayMap(listToArray(dp.setting("areas"), ","), function(a) { return trim(a); }), ", ");
 lyFooterPage = val(dp.setting("footerPage")) ? lyApp.content.getPost(val(dp.setting("footerPage"))) : javacast("null", "");
 lyBadges = !isNull(variables.lyFooterPage) && lyFooterPage.status != "trash" ? lyApp.content.render(lyFooterPage) : "";
@@ -79,12 +81,25 @@ if (isNull(variables.lyLogoMedia) && isNull(variables.lyLogoMobile)) {
 <header class="site-header">
   <div class="container">
     <a class="logo<cfif len(lyLogo)> logo--img</cfif>" href="#dp.link('/')#" rel="home"><cfif len(lyLogo)>#lyLogo#<cfelse>#dp.site("title")#</cfif></a>
+    <cfif lySearch><button class="search-toggle" type="button" aria-haspopup="dialog" aria-expanded="false" aria-controls="site-search" title="Search (/)"><span class="visually-hidden">Search the site</span>#lySc('[sr_icon name="search"]')#</button></cfif>
     <button class="nav-toggle" type="button" aria-expanded="false" aria-controls="site-nav"><span></span><span class="visually-hidden">Menu</span></button>
     <nav class="site-nav" id="site-nav" aria-label="Main">
       <cfif dp.hasMenu("primary")>#dp.partial("nav")#<cfelse><ul class="nav-list"><li><a class="nav-link" href="#dp.link('/')#">Home</a></li></ul></cfif>
     </nav>
   </div>
 </header>
+<cfif lySearch>
+<dialog class="search-dialog" id="site-search" aria-labelledby="site-search-label">
+  <form class="search-dialog__form" role="search" method="get" action="#lyApp.router.pretty() ? '/' : '/index.cfm'#">
+    <label class="search-dialog__label" id="site-search-label" for="site-search-q">Search kitchens, bathrooms, projects and articles</label>
+    <div class="search-dialog__row">
+      <input id="site-search-q" type="search" name="s" value="#dp.attr(dp.isSearch() ? dp.ctx().query : '')#" placeholder="What are you looking for?" autocomplete="off" enterkeyhint="search" required>
+      <button class="search-dialog__go" type="submit"><span class="visually-hidden">Search</span>#lySc('[sr_icon name="search"]')#</button>
+    </div>
+  </form>
+  <button class="search-dialog__close" type="button"><span class="visually-hidden">Close search</span>#lySc('[sr_icon name="close"]')#</button>
+</dialog>
+</cfif>
 
 <main id="main" tabindex="-1">
 #lyBody#

@@ -758,3 +758,44 @@ h2.sr-title.sr-center { font-size: clamp(1.75rem, 3.2vw, 2.25rem); letter-spacin
 .project-tags h2, .sr-tag-cloud h2 { margin: 0 0 14px; font-size: 1.125rem; }
 .sr-tag-cloud { padding-top: 0; }
 
+/* ---------- Site search: a magnifier in the header that opens a search box over the page ---------- */
+/* Shown only with JavaScript and a browser that has <dialog> (the script hides it otherwise). */
+html:not(.js) .search-toggle, .search-toggle[hidden] { display: none; }
+.search-toggle { flex: none; display: inline-flex; align-items: center; justify-content: center; min-width: 44px; min-height: 44px; padding: 0; border: 0; background: none; color: #fff; cursor: pointer; transition: color .2s; }
+.search-toggle svg { width: 18px; height: 18px; fill: currentColor; }
+.search-toggle:hover, .search-toggle[aria-expanded="true"] { color: var(--cream); }
+@media (min-width: 1024px) {
+  /* After the menu, behind the same thin divider as the menu items; the menu and the magnifier keep to the right. */
+  .site-nav { margin-left: auto; }
+  .search-toggle { order: 1; position: relative; align-self: stretch; margin-left: calc(-1 * clamp(16px, 2vw, calc(var(--maxw) * .02))); padding: 0 4px 0 clamp(12px, 1.5vw, calc(var(--maxw) * .015)); }
+  .search-toggle::before { content: ""; position: absolute; left: 0; top: 50%; width: 1px; height: 22px; margin-top: -11px; background: var(--gold-light); }
+}
+@media (min-width: 1024px) and (max-width: 1199px) { .search-toggle { padding-left: 10px; } }
+@media (max-width: 1023px) {
+  /* Beside the menu button, in the same square outline. */
+  .search-toggle { margin-left: auto; margin-right: 8px; width: 44px; height: 44px; border: 1px solid rgba(255,255,255,.55); }
+}
+@media (max-width: 599px) { .search-toggle { width: 36px; height: 36px; min-width: 36px; min-height: 36px; margin-right: 0; } }
+
+.search-dialog { position: fixed; inset: 0 0 auto 0; width: 100%; max-width: none; max-height: none; margin: 0; padding: clamp(36px, 6vw, 64px) var(--gutter) clamp(36px, 5vw, 56px); border: 0; border-bottom: 3px solid var(--maroon); background: var(--gold-deep); color: #fff; box-shadow: 0 18px 40px rgba(0,0,0,.28); }
+.search-dialog::backdrop { background: rgba(10,10,10,.62); }
+.search-dialog :focus-visible { outline-color: #fff; }
+@media (prefers-reduced-motion: no-preference) {
+  .search-dialog[open] { animation: search-in .22s ease-out; }
+  .search-dialog[open]::backdrop { animation: search-fade .22s ease-out; }
+}
+@keyframes search-in { from { opacity: 0; transform: translateY(-16px); } to { opacity: 1; transform: none; } }
+@keyframes search-fade { from { opacity: 0; } to { opacity: 1; } }
+.search-dialog__form { max-width: 760px; margin: 0 auto; }
+.search-dialog__label { display: block; margin-bottom: 10px; font: 600 .75rem/1.4 var(--font-head); letter-spacing: .18em; text-transform: uppercase; color: var(--cream); }
+.search-dialog__row { display: flex; align-items: center; gap: 8px; border-bottom: 2px solid rgba(255,255,255,.5); transition: border-color .2s; }
+.search-dialog__row:focus-within { border-color: #fff; }
+.search-dialog input[type="search"] { flex: 1; min-width: 0; min-height: 56px; margin: 0; padding: 6px 0; border: 0; border-radius: 0; background: transparent; color: #fff; font: 300 clamp(1.375rem, 3.4vw, 2.125rem)/1.2 var(--font-head); letter-spacing: .02em; outline: none; -webkit-appearance: none; appearance: none; }
+.search-dialog input[type="search"]::placeholder { color: rgba(255,255,255,.62); opacity: 1; }
+.search-dialog input[type="search"]::-webkit-search-cancel-button { -webkit-appearance: none; }
+.search-dialog__go, .search-dialog__close { flex: none; display: inline-flex; align-items: center; justify-content: center; width: 48px; height: 48px; padding: 0; border: 0; background: none; color: #fff; cursor: pointer; transition: color .2s, border-color .2s; }
+.search-dialog__go svg { width: 24px; height: 24px; fill: currentColor; }
+.search-dialog__go:hover, .search-dialog__close:hover { color: var(--cream); }
+.search-dialog__close { position: absolute; top: 10px; right: 10px; width: 44px; height: 44px; border: 1px solid rgba(255,255,255,.4); }
+.search-dialog__close:hover { border-color: var(--cream); }
+.search-dialog__close svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 2; }

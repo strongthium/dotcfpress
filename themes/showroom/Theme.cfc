@@ -6,7 +6,7 @@
  *   [sr_contact_card]       only the card: phone, address, hours, button (for a page builder column)
  *   [sr_contact_details]    the showroom details as a list (phone, address, hours, email, directions)
  *   [sr_phone] [sr_email] [sr_address] [sr_hours] [sr_areas]
- *   [sr_icon name="phone"]  phone, mail, pin, clock, arrow, quote, chevron, prev, next, close
+ *   [sr_icon name="phone"]  phone, mail, pin, clock, arrow, quote, search, chevron, prev, next, close
  */
 component extends="core.ThemeBase" {
 
@@ -141,7 +141,8 @@ component extends="core.ThemeBase" {
             clock: "M12 2a10 10 0 1 1 0 20 10 10 0 0 1 0-20zm0 2a8 8 0 1 0 0 16 8 8 0 0 0 0-16zm1 3v4.6l3.5 2-1 1.7L11 12.7V7h2z",
             pin: "M12 2a7 7 0 0 1 7 7c0 5.2-7 13-7 13S5 14.2 5 9a7 7 0 0 1 7-7zm0 4.5a2.5 2.5 0 1 0 0 5 2.5 2.5 0 0 0 0-5z",
             arrow: "M13.2 5.3 20 12l-6.8 6.7-1.4-1.4 4.3-4.3H4v-2h12.1l-4.3-4.3 1.4-1.4z",
-            quote: "M6 17h3l2-4V7H5v6h3zm8 0h3l2-4V7h-6v6h3z"
+            quote: "M6 17h3l2-4V7H5v6h3zm8 0h3l2-4V7h-6v6h3z",
+            search: "M10 2a8 8 0 0 1 6.3 12.9l5.4 5.4-1.4 1.4-5.4-5.4A8 8 0 1 1 10 2zm0 2a6 6 0 1 0 0 12 6 6 0 0 0 0-12z"
         };
         var strokes = {
             chevron: ["0 0 12 12", "M2 4.5 6 8l4-3.5"],

@@ -21,6 +21,43 @@
     });
   }
 
+  // ---- Site search: the magnifier opens a native <dialog> (focus stays inside, Escape closes) ----
+  var sBtn = document.querySelector('.search-toggle');
+  var sDlg = document.getElementById('site-search');
+  if (sBtn && sDlg && typeof sDlg.showModal === 'function') {
+    var sInput = sDlg.querySelector('input[type="search"]');
+    var openSearch = function () {
+      if (sDlg.open) return;
+      closeNav();
+      sDlg.showModal();
+      sBtn.setAttribute('aria-expanded', 'true');
+      sInput.focus();
+      sInput.select();
+    };
+    sBtn.addEventListener('click', openSearch);
+    sDlg.querySelector('.search-dialog__close').addEventListener('click', function () { sDlg.close(); });
+    // A click outside the panel (on the dimmed page) closes it.
+    sDlg.addEventListener('click', function (e) {
+      if (e.target !== sDlg) return;
+      var r = sDlg.getBoundingClientRect();
+      if (e.clientY > r.bottom || e.clientY < r.top || e.clientX < r.left || e.clientX > r.right) sDlg.close();
+    });
+    sDlg.addEventListener('close', function () { sBtn.setAttribute('aria-expanded', 'false'); sBtn.focus(); });
+    sDlg.querySelector('form').addEventListener('submit', function (e) {
+      if (!sInput.value.trim()) { e.preventDefault(); sInput.focus(); }
+    });
+    // "/" opens it from anywhere that isn't a text field.
+    document.addEventListener('keydown', function (e) {
+      if (e.key !== '/' || e.ctrlKey || e.metaKey || e.altKey || sDlg.open) return;
+      var t = e.target;
+      if (t && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName))) return;
+      e.preventDefault();
+      openSearch();
+    });
+  } else if (sBtn) {
+    sBtn.hidden = true;
+  }
+
   // ---- Sub-menus (mega menu + dropdowns): hover on desktop, click / Enter / Space everywhere ----
   var desktop = window.matchMedia('(min-width: 1024px)');
   var subs = [];
