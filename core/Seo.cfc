@@ -440,16 +440,26 @@ component {
         return variables.app.types.exists(arguments.part) && !variables.app.types.taxonomyExists(arguments.part) ? arguments.part : "";
     }
 
+    /**
+     * How many files a part takes (1,000 addresses each) and when it last changed. A part with nothing to list takes
+     * no file: it is left out of the index and its address is not found (an empty urlset helps no one).
+     */
     private struct function partInfo(required string part) {
         var app = variables.app;
         if (len(partType(arguments.part))) {
-            var type = partType(arguments.part);
-            var params = { type: type, now: app.util.dbDate() };
-            var n = val(app.db.scalar("SELECT COUNT(*) FROM {posts} WHERE type = :type AND status = 'published' AND published_at <= :now", params, 0));
-            var last = app.db.scalar("SELECT MAX(updated_at) FROM {posts} WHERE type = :type AND status = 'published' AND published_at <= :now", params, "");
-            return { files: max(1, ceiling(n / 1000)), lastmod: last };
+            // sitemapPart pages through everything published (1,000 a file) and skips what is not indexed or points
+            // elsewhere: files counted from the first, and none when the second leaves nothing.
+            var params = { type: partType(arguments.part), now: app.util.dbDate() };
+            var published = "FROM {posts} WHERE type = :type AND status = 'published' AND published_at <= :now";
+            var listed = published & " AND noindex = 0 AND TRIM(COALESCE(canonical, '')) = ''";
+            if (!val(app.db.scalar("SELECT COUNT(*) " & listed, params, 0))) return { files: 0, lastmod: "" };
+            var n = val(app.db.scalar("SELECT COUNT(*) " & published, params, 0));
+            var last = app.db.scalar("SELECT MAX(updated_at) " & listed, params, "");
+            return { files: ceiling(n / 1000), lastmod: last };
         }
-        return { files: 1, lastmod: "" };
+        var taxKey = arguments.part == "categories" ? "category" : (arguments.part == "tags" ? "tag" : arguments.part);
+        var used = arrayFilter(app.content.listTerms(taxKey, true), function(t) { return t.post_count > 0; });
+        return { files: arrayLen(used) ? 1 : 0, lastmod: "" };
     }
 
     // ---------------------------------------------------------------- feed
