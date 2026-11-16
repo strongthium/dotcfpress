@@ -18,6 +18,11 @@ if (cgi.request_method == "POST") {
             case "restore": app.content.setStatus(id, "draft"); ui.flash("Restored as a draft."); break;
             case "delete": app.content.deletePermanently(id); ui.flash("Deleted for good."); break;
             case "publish": app.content.setStatus(id, "published"); ui.flash("Published."); break;
+            case "duplicate":
+                copyId = app.content.duplicate(id, me.id);
+                copy = app.content.getPost(copyId);
+                ui.flash('Duplicated as a draft: <a href="edit.cfm?id=#copyId#">#ui.e(copy.title)#</a>.');
+                break;
         }
     }
     location("posts.cfm?type=#type#&status=#encodeForURL(url.status ?: '')#", false, 303);
@@ -61,6 +66,7 @@ counts = app.content.counts(type);
           <cfelse>
             <cfif p.status eq "published" and not app.router.isFuture(p) and typeInfo.public><a class="btn small ghost" href="#ui.attr(app.router.postUrl(p))#" target="_blank" rel="noopener">View</a>
             <cfelseif p.status eq "draft"><button class="btn small ghost" name="action" value="publish">Publish</button></cfif>
+            <button class="btn small ghost" name="action" value="duplicate" title="Make a draft copy of “#ui.attr(p.title)#”">Duplicate</button>
             <button class="btn small ghost danger" name="action" value="trash">Trash</button>
           </cfif>
         </form>

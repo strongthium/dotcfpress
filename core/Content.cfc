@@ -270,6 +270,31 @@ component {
         return id;
     }
 
+    /**
+     * A copy of a post, page or any other type as a new draft (like "Duplicate" in WordPress): its content and page
+     * builder layout as they are, excerpt, fields, featured image, template, parent, order, SEO fields and terms.
+     * The copy gets "(copy)" after the title, its own address, no publish date, and userId as its author.
+     * Returns the new id.
+     */
+    public numeric function duplicate(required numeric id, numeric userId = 0) {
+        var app = variables.app;
+        var src = getPost(arguments.id);
+        if (isNull(local.src)) throw(type = "DotCFPress.Invalid", message = "That item no longer exists.");
+        var input = { status: "draft", author_id: arguments.userId > 0 ? arguments.userId : src.author_id,
+                      title: (len(src.title) ? src.title : "(no title)") & " (copy)", published_at: "", terms: {} };
+        // Its own address (made from the new title) and canonical; everything else as the original has it.
+        for (var f in listToArray("type,content,excerpt,parent_id,menu_order,template,featured_media_id,seo_title,seo_description,focus_keyword,noindex,meta"))
+            input[f] = src[f] ?: "";
+        for (var tax in app.types.get(src.type).taxonomies)
+            input.terms[tax] = arrayMap(termsOf(src.id, tax), function(t) { return t.id; });
+        // The layout is copied as it is, after the save: saving a layout rebuilds the content from it, and the
+        // original's content may have been edited since (alt text, links), which the copy keeps.
+        var newId = save(input, arguments.userId);
+        if (len(src.blocks ?: "")) app.db.update("posts", newId, { blocks: src.blocks });
+        app.hooks.doAction("post_duplicated", { post: getPost(newId), source: src });
+        return newId;
+    }
+
     /** 0 to 100 from the editor's SEO checks (Seo.analyze): a good check counts 1, one to improve ½, a problem 0. */
     public numeric function seoScore(required struct post) {
         var checks = variables.app.seo.analyze(arguments.post);
