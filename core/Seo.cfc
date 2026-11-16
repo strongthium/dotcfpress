@@ -315,6 +315,21 @@ component {
 
     // ---------------------------------------------------------------- robots.txt, llms.txt
 
+    /**
+     * The Link response header (RFC 8288) every page sends, so agents can find the site's machine-readable resources
+     * without reading the HTML: the API catalog (RFC 9727) when the site has one, the sitemap, the feed and llms.txt.
+     */
+    public string function linkHeader() {
+        var app = variables.app;
+        var o = app.options;
+        var links = [];
+        if (fileExists(expandPath("/.well-known/api-catalog"))) arrayAppend(links, '</.well-known/api-catalog>; rel="api-catalog"');
+        if (o.get("sitemap.enabled", true)) arrayAppend(links, '<#app.router.link("/sitemap.xml")#>; rel="sitemap"; type="application/xml"');
+        if (o.get("feed.enabled", true)) arrayAppend(links, '<#app.router.link("/feed/")#>; rel="alternate"; type="application/rss+xml"');
+        if (o.get("robots.llmsTxt", true)) arrayAppend(links, '<#app.router.link("/llms.txt")#>; rel="describedby"; type="text/plain"');
+        return arrayToList(links, ", ");
+    }
+
     public string function robotsTxt() {
         var app = variables.app;
         var o = app.options;

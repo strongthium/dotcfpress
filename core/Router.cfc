@@ -120,7 +120,7 @@ component {
 
     /**
      * What a path asks for: {type, ...}. Types: home, posts, single, page, category, tag, author, search, feed,
-     * sitemap, sitemapPart, robots, llms, redirect, notfound. page is the listing page (1 = first).
+     * sitemap, sitemapPart, robots, llms, apiCatalog, redirect, notfound. page is the listing page (1 = first).
      */
     public struct function resolve(required string path, struct params = {}) {
         var raw = reReplace(arguments.path, "[?##].*$", "");
@@ -169,6 +169,7 @@ component {
                 return { type: "sitemapPart", part: lCase(partName), page: partPage, path: raw };
             }
         }
+        if (n == 2 && first == ".well-known" && lCase(segments[2]) == "api-catalog") return { type: "apiCatalog", page: 1, path: raw };
         if (n == 2 && (first == "category" || first == "tag")) {
             var term = variables.app.content.getTerm(first == "category" ? "category" : "tag", segments[2]);
             if (!isNull(term)) return { type: first, page: route.page, term: term, path: raw };

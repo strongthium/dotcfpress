@@ -84,10 +84,17 @@ component {
                 if (!app.options.get("feed.enabled", true)) break;
                 send("application/rss+xml; charset=utf-8", app.seo.rss());
                 return;
+            case "apiCatalog":
+                // /.well-known/api-catalog (RFC 9727) has no file extension, so the server can't serve it as a file
+                // with its type: the site's rewrite rules send it here and it goes out as a linkset.
+                var catalog = expandPath("/.well-known/api-catalog");
+                if (!fileExists(catalog)) break;
+                send('application/linkset+json; profile="https://www.rfc-editor.org/info/rfc9727"', fileRead(catalog, "utf-8"));
+                return;
         }
 
         // A special route switched off in the settings: there is nothing at that address.
-        if (listFindNoCase("robots,llms,sitemap,sitemapPart,feed", route.type)) route = { type: "notfound", page: 1, path: path };
+        if (listFindNoCase("robots,llms,sitemap,sitemapPart,feed,apiCatalog", route.type)) route = { type: "notfound", page: 1, path: path };
         var ctx = build(route);
         render(ctx, ctx.route.type == "notfound" ? 404 : 200);
     }
@@ -154,6 +161,10 @@ component {
         if (!structKeyExists(arguments.ctx, "posts")) arguments.ctx = build(arguments.ctx.route);
         cfheader(statuscode = arguments.status);
         cfcontent(type = "text/html; charset=utf-8", reset = true);
+        if (arguments.status == 200) {
+            var links = app.seo.linkHeader();
+            if (len(links)) cfheader(name = "Link", value = links);
+        }
         writeOutput(app.themes.render(arguments.ctx));
     }
 
