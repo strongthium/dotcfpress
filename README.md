@@ -15,6 +15,8 @@ It keeps everything in the site's database (SQLite, or MySQL and MariaDB). Publi
 
 ![The front page, Showroom theme](docs/front.png)
 
+**[The manual](docs/README.md)** goes through every window, with what each part does and how to use it.
+
 The pictures are of made-up sample data. ACME Co. is a fictional renovation company in Anytown, and the photos are
 drawings.
 
@@ -67,7 +69,9 @@ Menus are built by dragging. Drag an item under another to make a drop-down. The
 
 ![Media](docs/media.png)
 
-Uploaded images become WebP in every width the pages need, with a fallback, and their camera data is removed. Pages get `<picture>` with `srcset` and the image's alt text. With an AI model connected, **Image SEO** looks at each image. It fills in what's missing (alt text, title, caption, description and tags) and can write the same into the files as XMP.
+Uploaded images become WebP in every width the pages need, with a fallback, and their camera data is removed. SVG drawings stay drawings, made safe, and GIFs and PDFs are kept as they are. Each file is named as it is uploaded, and can copy another image's details. Pages get `<picture>` with `srcset` and the image's alt text.
+
+Each item says how many places use it. **Where it is used** lists them, and **Swap image…** puts another image in its place on one of them. Renaming a file updates every page that shows it and redirects its old address. **Not used yet** finds what nothing uses. With an AI model connected, **Image SEO** looks at each image. It fills in what's missing (alt text, title, caption, description and tags) and can write the same into the files as XMP.
 
 ![Themes](docs/appearance.png)
 
@@ -77,9 +81,9 @@ Themes are switched and set up in Appearance. A theme can have its own settings:
 
 | | |
 |---|---|
-| **Content** | Posts, pages, portfolio projects and testimonials, plus categories, tags and portfolio categories. Plugins and themes can add their own content types. Drafts and scheduled posts. When an address changes, the old one redirects to the new, and you can add redirects of your own |
-| **SEO** | Titles and descriptions, a focus keyword with an SEO score, and Open Graph and X cards. Schema.org data, breadcrumbs, canonical addresses and `noindex` where it belongs. `sitemap.xml` split by type, `robots.txt` (with a switch that blocks AI crawlers), `llms.txt`, and an RSS feed |
-| **Images** | WebP in five widths plus a fallback, and `<picture>` with `srcset` and `sizes` |
+| **Content** | Posts, pages, portfolio projects and testimonials, plus categories, tags, and portfolio categories and tags. Plugins and themes can add their own content types. Drafts and scheduled posts, and **Duplicate** in every list. When an address changes, the old one redirects to the new, and you can add redirects of your own |
+| **SEO** | Titles and descriptions, a focus keyword with an SEO score, and Open Graph and X cards. Schema.org data, breadcrumbs, canonical addresses and `noindex` where it belongs. Every listing (categories, tags, portfolio categories and tags) has its own title, description and canonical address. `sitemap.xml` split by type, `robots.txt` (with a switch that blocks AI crawlers), `llms.txt`, an RSS feed, and a `Link` header that points agents to them |
+| **Images** | WebP in five widths plus a fallback, and `<picture>` with `srcset` and `sizes`. SVG, GIF and PDF files too. Where each item is used, swapping one image for another, and renaming files with redirects |
 | **Forms** | A form designer, stored entries, mail to you and a confirmation to the sender, and a honeypot and time check against spam. A `[form]` shortcode or page-builder element places a form |
 | **Reading** | Words, reading time, and reading level and grade for every post, measured when it's saved |
 | **AI** (optional) | One connection in Settings: Anthropic (Claude), OpenAI or any OpenAI-compatible server. It powers the AI writer (a draft post from a topic, web pages you point it at and your notes), the reading analysis of a post, and Image SEO |
@@ -93,7 +97,7 @@ Themes are switched and set up in Appearance. A theme can have its own settings:
 |---|---|
 | **Aurora** | The default: clean, fast and readable, light and dark |
 | **Classic** | Image-led, for designers, builders and studios: light uppercase headings, gold accents, project grids, split project pages and a full-screen menu |
-| **Showroom** | For a business with a showroom and a portfolio. It has a dark gold header with a Services mega menu, photo headers for service and town pages, project pages with a photo viewer and a before and after slider, and a contact band |
+| **Showroom** | For a business with a showroom and a portfolio. It has a dark gold header with a Services mega menu and a search button (or the `/` key) that opens a search box over the page. Photo headers for service and town pages, project pages with a photo viewer and a before and after slider, portfolio tag pages, and a contact band |
 
 ### Plugins
 
@@ -109,11 +113,11 @@ Themes are switched and set up in Appearance. A theme can have its own settings:
 DotCFPress is a folder of CFML. Make it a site in DotCF:
 
 1. Put this repository's files in a folder, and add a site for it in the DotCF administrator (**Sites**).
-2. Give the site a database under **Sites**, the site, **Databases**, and make it the site's default database. SQLite needs only a file name. MySQL and MariaDB need the host, database, user and password.
+2. Add a database under **Servers**, the site's server, **Databases**. SQLite needs only a file name. MySQL and MariaDB need the host, database, user and password. Then tick it under **Sites**, the site, **Databases**, and make it the site's default database.
 3. Under **URL rewrite**, add the **Front controller** preset: anything that isn't a file or a folder goes to `/index.cfm`.
 4. Under **Security**, **Writable**, add `uploads`. The rest of the site stays read-only.
 5. Optional: limit `/dp-admin/` to your own addresses with an IP-restricted folder, and set up **Mail** so forms can send.
-6. Open `/dp-admin/` and choose a user name and password. Everything else waits for **Settings**: the site's name, your email, and two-step sign-in.
+6. Open `/dp-admin/` and choose a user name and password. Everything else waits for **Settings** and **Your profile**: the site's name, your email, and two-step sign-in.
 
 Setup creates a post, an About page, a Contact page with a form, and a menu, so there is something to look at.
 
@@ -143,12 +147,84 @@ Everything is in the site's own database and its `uploads` folder. Public pages 
 
 DotCFPress sends nothing anywhere by itself. The exceptions are the ones you set up:
 - the AI model you connect, which is sent what you ask it to work on;
+- the reference pages you give the AI writer, which the server fetches;
 - mail, through the site's DotCF mail settings;
 - a plugin you turn on that fetches a feed.
 
+## Strongthium open-source tools
+
+The other free, MIT-licensed tools from Strongthium Labs, each built by GitHub Actions from its source at [github.com/strongthium](https://github.com/strongthium):
+
+<table>
+  <tr>
+    <td width="64" align="center" valign="top">
+      <a href="https://github.com/strongthium/emudhra-security-patch"><picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/strongthium/.github/main/profile/icons/dark/certificate.svg"><img src="https://raw.githubusercontent.com/strongthium/.github/main/profile/icons/light/certificate.svg" width="48" height="48" alt="Strongthium eMudhra Security Patch icon"></picture></a>
+    </td>
+    <td valign="top">
+      <a href="https://github.com/strongthium/emudhra-security-patch"><b>Strongthium eMudhra Security Patch</b></a><br>
+      <sub><b>Certificate trust-store patch for Windows and Linux.</b> Finds eMudhra's G3B and G3C intermediate CAs, and the roots above them, and distrusts them.</sub>
+    </td>
+    <td width="64" align="center" valign="top">
+      <a href="https://github.com/strongthium/folder-size"><picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/strongthium/.github/main/profile/icons/dark/treemap.svg"><img src="https://raw.githubusercontent.com/strongthium/.github/main/profile/icons/light/treemap.svg" width="48" height="48" alt="Strongthium Folder Size icon"></picture></a>
+    </td>
+    <td valign="top">
+      <a href="https://github.com/strongthium/folder-size"><b>Strongthium Folder Size</b></a><br>
+      <sub><b>Fast disk space analyzer for Windows.</b> Every folder added up, largest first, as a tree, a treemap, the largest files and the space by type.</sub>
+    </td>
+  </tr>
+  <tr>
+    <td width="64" align="center" valign="top">
+      <a href="https://github.com/strongthium/health-reminder"><picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/strongthium/.github/main/profile/icons/dark/pill.svg"><img src="https://raw.githubusercontent.com/strongthium/.github/main/profile/icons/light/pill.svg" width="48" height="48" alt="Strongthium Health Reminder icon"></picture></a>
+    </td>
+    <td valign="top">
+      <a href="https://github.com/strongthium/health-reminder"><b>Strongthium Health Reminder</b></a><br>
+      <sub><b>Medication reminder, pill identifier and meal planner for Windows.</b> Insistent reminders of pills, meals and water, with a picture of the very pill to take.</sub>
+    </td>
+    <td width="64" align="center" valign="top">
+      <a href="https://github.com/strongthium/host-dossier"><picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/strongthium/.github/main/profile/icons/dark/dossier.svg"><img src="https://raw.githubusercontent.com/strongthium/.github/main/profile/icons/light/dossier.svg" width="48" height="48" alt="Strongthium Host Dossier icon"></picture></a>
+    </td>
+    <td valign="top">
+      <a href="https://github.com/strongthium/host-dossier"><b>Strongthium Host Dossier</b></a><br>
+      <sub><b>Domain and IP lookup tool for Windows and Linux.</b> WHOIS, DNS, TLS, open ports and every mail record of a domain or an address, in one report.</sub>
+    </td>
+  </tr>
+  <tr>
+    <td width="64" align="center" valign="top">
+      <a href="https://github.com/strongthium/outbound-watch"><picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/strongthium/.github/main/profile/icons/dark/outbound.svg"><img src="https://raw.githubusercontent.com/strongthium/.github/main/profile/icons/light/outbound.svg" width="48" height="48" alt="Strongthium Outbound Watch icon"></picture></a>
+    </td>
+    <td valign="top">
+      <a href="https://github.com/strongthium/outbound-watch"><b>Strongthium Outbound Watch</b></a><br>
+      <sub><b>Outbound connection monitor for Windows.</b> Where every program on your PC connects to, live and as history, and a warning when one goes somewhere new.</sub>
+    </td>
+    <td width="64" align="center" valign="top">
+      <a href="https://github.com/strongthium/raw-convert"><picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/strongthium/.github/main/profile/icons/dark/camera.svg"><img src="https://raw.githubusercontent.com/strongthium/.github/main/profile/icons/light/camera.svg" width="48" height="48" alt="Strongthium RAW Convert icon"></picture></a>
+    </td>
+    <td valign="top">
+      <a href="https://github.com/strongthium/raw-convert"><b>Strongthium RAW Convert</b></a><br>
+      <sub><b>Batch CR2 to PNG and TIFF converter for Windows.</b> Folders of Canon RAW photos made lossless PNG or TIFF at full size, with the date, camera and GPS kept.</sub>
+    </td>
+  </tr>
+  <tr>
+    <td width="64" align="center" valign="top">
+      <a href="https://github.com/strongthium/video-dispatch"><picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/strongthium/.github/main/profile/icons/dark/video.svg"><img src="https://raw.githubusercontent.com/strongthium/.github/main/profile/icons/light/video.svg" width="48" height="48" alt="Strongthium Video Dispatch icon"></picture></a>
+    </td>
+    <td valign="top">
+      <a href="https://github.com/strongthium/video-dispatch"><b>Strongthium Video Dispatch</b></a><br>
+      <sub><b>TikTok and YouTube uploader and video editor for Windows.</b> One video queued to TikTok, YouTube and Shorts, cut and trimmed with Windows' own tools.</sub>
+    </td>
+    <td width="64" align="center" valign="top">
+      <a href="https://github.com/strongthium/webdav-server"><picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/strongthium/.github/main/profile/icons/dark/webdav.svg"><img src="https://raw.githubusercontent.com/strongthium/.github/main/profile/icons/light/webdav.svg" width="48" height="48" alt="Strongthium WebDAV Server icon"></picture></a>
+    </td>
+    <td valign="top">
+      <a href="https://github.com/strongthium/webdav-server"><b>Strongthium WebDAV Server</b></a><br>
+      <sub><b>Self-hosted WebDAV server for Linux and Windows.</b> Files by user or by path, Nextcloud-compatible, with bans and IP, ASN and country whitelists.</sub>
+    </td>
+  </tr>
+</table>
+
 ## More from Strongthium
 
-Strongthium Labs also makes software for running your own servers and Windows PCs, and for talking to your customers, at [strongthium.com](https://strongthium.com):
+Strongthium Labs also makes software for running your own servers and Windows PCs, for talking to your customers, and for billing your hours, at [strongthium.com](https://strongthium.com):
 
 <table>
   <tr>
