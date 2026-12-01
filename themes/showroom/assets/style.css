@@ -478,6 +478,10 @@ main:focus { outline: none; }
 /* ---------- Page builder content ---------- */
 .entry-builder { width: min(var(--maxw) - 64px, 100% - 2 * var(--gutter)); margin-inline: auto; }
 .entry-builder--padded { padding-top: clamp(40px, 6vw, 72px); padding-bottom: clamp(40px, 6vw, 72px); }
+/* Builder sections right under the title band bring their own padding: the wrapper adds none above them, and the
+   first band starts at the wrapper's spacing instead of the full gap between two bands. */
+.entry-builder--padded:has(> .dpb-section:first-child) { padding-top: 0; }
+.entry-builder--padded > .sr-sec:first-child { padding-top: clamp(40px, 6vw, 72px) !important; }
 .entry-builder > .dpb-section:last-child:not(.dpb-filled):not(.sr-contact-band) { padding-bottom: clamp(56px, 8vw, 96px); }
 .dpb-section { font-size: 1rem; }
 .dpb-w-normal > .dpb-inner { max-width: 860px; margin-inline: auto; }
@@ -511,7 +515,8 @@ h4.dpb-heading, h5.dpb-heading, h6.dpb-heading { font-size: 1rem; font-weight: 6
 
 /* Reshaped sections: one rhythm of white and light grey bands, headings with the ornament */
 .sr-sec { padding-top: clamp(56px, 8vw, 96px) !important; padding-bottom: clamp(56px, 8vw, 96px) !important; }
-.sr-sec + .sr-sec:not(.sr-sec--alt):not(.dpb-filled) { padding-top: 0 !important; }
+/* Two white bands in a row share one gap; a white band after a grey (or filled) one keeps its top padding. */
+.sr-sec:not(.sr-sec--alt):not(.dpb-filled) + .sr-sec:not(.sr-sec--alt):not(.dpb-filled) { padding-top: 0 !important; }
 .sr-sec--alt { --dpb-bg: var(--bg-alt); background-color: var(--bg-alt); }
 .sr-sec--alt + .sr-sec--alt { padding-top: 0 !important; }
 .sr-sec--alt p, .sr-sec--alt li { color: var(--text-muted); }
@@ -568,9 +573,9 @@ h2.sr-title.sr-center { font-size: clamp(1.75rem, 3.2vw, 2.25rem); letter-spacin
 /* Project listings (portfolio element and shortcode) as photo tiles with the name over a dark fade */
 .dp-portfolio { --dp-gap: 16px; }
 .dp-pf-filter { gap: 10px; margin-bottom: clamp(28px, 4vw, 44px); }
-.dp-pf-filter button { min-height: 44px; padding: 8px 20px; border: 1px solid #8a8a8a; border-radius: 999px; background: #fff; color: var(--ink); font: 600 .75rem/1 var(--font-head); letter-spacing: .14em; opacity: 1; }
-.dp-pf-filter button:hover { border-color: var(--maroon); color: var(--maroon); background: #fff; }
-.dp-pf-filter button[aria-pressed="true"] { background: var(--maroon); border-color: var(--maroon); color: #fff; }
+.dp-pf-filter button, .dp-pf-filter a { display: inline-flex; align-items: center; text-decoration: none; min-height: 44px; padding: 8px 20px; border: 1px solid #8a8a8a; border-radius: 999px; background: #fff; color: var(--ink); font: 600 .75rem/1 var(--font-head); letter-spacing: .14em; opacity: 1; }
+.dp-pf-filter button:hover, .dp-pf-filter a:hover { border-color: var(--maroon); color: var(--maroon); background: #fff; }
+.dp-pf-filter button[aria-pressed="true"], .dp-pf-filter a[aria-current] { background: var(--maroon); border-color: var(--maroon); color: #fff; }
 .dp-pf-grid { gap: var(--dp-gap); }
 .dp-pf-item { position: relative; overflow: hidden; background: #cfc8bb; }
 .dp-pf-media { aspect-ratio: 4 / 3 !important; }
@@ -631,9 +636,17 @@ h2.sr-title.sr-center { font-size: clamp(1.75rem, 3.2vw, 2.25rem); letter-spacin
 .quote-grid { columns: 3 300px; column-gap: 28px; }
 .quote-card { break-inside: avoid; margin: 0 0 28px; padding: 30px 28px; background: #fff; border: 1px solid #ebe3d3; border-top: 3px solid var(--maroon); }
 .quote-card__mark { width: 32px; height: 32px; margin-bottom: 12px; fill: var(--maroon); }
+.quote-card__stars { margin: 0 0 10px; font-size: 1.125rem; line-height: 1; letter-spacing: .12em; color: var(--gold-deep); }
+.quote-card__stars-off { color: #e3dccd; }
 .quote-card blockquote { margin: 0; }
 .quote-card blockquote p { font-size: .9375rem; color: var(--text); }
 .quote-card figcaption { margin-top: 14px; }
+/* Testimonials on a service page, as cards like those of the Testimonials page. */
+.sr-reviews .dp-t-grid { gap: 28px; }
+.sr-reviews .dp-t-grid .dp-testimonial { gap: 14px; padding: 30px 28px; background: #fff; border: 1px solid #ebe3d3; border-top: 3px solid var(--maroon); }
+.sr-reviews .dp-t-stars { font-size: 1.125rem; line-height: 1; letter-spacing: .12em; color: var(--gold-deep); }
+.sr-reviews .dp-t-quote { font-size: .9375rem; font-style: normal; }
+.sr-reviews .dp-t-quote p { color: var(--text); }
 .quote-card cite { display: block; font: 600 .8125rem/1.4 var(--font-head); font-style: normal; letter-spacing: .12em; text-transform: uppercase; color: var(--maroon); }
 .quote-card__role { display: block; font-size: .8125rem; color: var(--text-muted); }
 .quote-card__links { display: block; margin-top: 8px; font-size: .8125rem; }
@@ -704,6 +717,10 @@ h2.sr-title.sr-center { font-size: clamp(1.75rem, 3.2vw, 2.25rem); letter-spacin
 .footer-badges img { max-width: 100%; height: auto; }
 .area-list { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; }
 .area-list li { display: inline-block; padding: 8px 16px; border: 1px solid #d9cfbd; border-radius: 999px; background: #fff; color: var(--ink); font-size: .875rem; }
+
+/* Project profile: the gallery right under the title band. */
+.project-gallery { margin-top: clamp(28px, 4vw, 48px); }
+.project-gallery__note { margin: 12px 0 0; font-size: .875rem; color: var(--text-muted); }
 
 /* ---------- Refinements after viewing the imported content ---------- */
 /* Long page titles in the photo header: a size that keeps them to two or three lines. */

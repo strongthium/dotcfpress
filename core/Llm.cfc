@@ -16,7 +16,8 @@ component {
     variables.anthropicVersion = "2026-10-21";
     variables.anthropicDefaultModel = "claude-opus-5-5";
     // Models that take server-side fallbacks: a request their safety classifiers decline is retried on another model.
-    variables.fallbackModels = "claude-opus-5-5,claude-opus-5,claude-fable-5-1,claude-sonnet-5-5";
+    variables.fallbackModels = "claude-fable-5-2,claude-fable-5-1,claude-opus-5-5,claude-opus-5,claude-sonnet-5-5";
+    variables.effortLevels = "low,medium,high,xhigh,max";
 
     public any function init(required any app) {
         variables.app = arguments.app;
@@ -65,6 +66,69 @@ component {
         }
     }
 
+    // ---------------------------------------------------------------- Claude models
+
+    /**
+     * The Claude models the API key can use, from Anthropic's Models API (newest first), kept in the ai.models
+     * option: [{id, name, created, context, output, vision, efforts: [levels], adaptive, structured}].
+     * key: a key typed in the settings but not saved yet (else the saved one).
+     */
+    public array function fetchAnthropicModels(string key = "") {
+        var s = settings();
+        var apiKey = len(trim(arguments.key)) ? trim(arguments.key) : trim(s.apiKey ?: "");
+        if (!len(apiKey)) throw(type = "DotCFPress.AI", message = "Enter the Anthropic API key first");
+        var base = len(trim(s.baseUrl ?: "")) ? reReplace(trim(s.baseUrl), "/+$", "") : "https://api.anthropic.com";
+        var items = [];
+        var after = "";
+        for (var page = 1; page <= 5; page++) {
+            var data = getJson(base & "/v1/models?limit=100" & (len(after) ? "&after_id=" & encodeForURL(after) : ""),
+                { "x-api-key": apiKey, "anthropic-version": variables.anthropicVersion });
+            for (var m in data.data ?: []) arrayAppend(items, modelEntry(m));
+            if (!(data.has_more ?: false) || !len(data.last_id ?: "")) break;
+            after = data.last_id;
+        }
+        variables.app.options.set("ai.models", { fetchedAt: dateTimeFormat(now(), "yyyy-mm-dd'T'HH:nn:ss"), items: items });
+        return items;
+    }
+
+    /** The saved list of Claude models (see fetchAnthropicModels); empty until it was loaded. */
+    public array function anthropicModels() {
+        var c = variables.app.options.get("ai.models", {});
+        return isStruct(c) && isArray(c.items ?: "") ? c.items : [];
+    }
+
+    /** What the saved list says about one model, or an empty struct when it isn't listed. */
+    public struct function modelInfo(required string id) {
+        for (var m in anthropicModels()) if (m.id == arguments.id) return m;
+        return {};
+    }
+
+    /** The effort to send: the one asked for if the model takes it, else the nearest level below (or above) it. */
+    public string function effortFor(required struct info, required string wanted) {
+        var levels = arguments.info.efforts ?: [];
+        if (!arrayLen(levels)) return "";
+        if (arrayFind(levels, arguments.wanted)) return arguments.wanted;
+        var at = listFind(variables.effortLevels, arguments.wanted);
+        for (var i = at - 1; i >= 1; i--) if (arrayFind(levels, listGetAt(variables.effortLevels, i))) return listGetAt(variables.effortLevels, i);
+        return levels[1];
+    }
+
+    private struct function modelEntry(required struct m) {
+        var caps = isStruct(arguments.m.capabilities ?: "") ? arguments.m.capabilities : {};
+        var efforts = [];
+        if (isStruct(caps.effort ?: "") && (caps.effort.supported ?: false) == true) {
+            for (var level in listToArray(variables.effortLevels)) if (isStruct(caps.effort[level] ?: "") && (caps.effort[level].supported ?: false) == true) arrayAppend(efforts, level);
+        }
+        return {
+            id: arguments.m.id ?: "", name: arguments.m.display_name ?: (arguments.m.id ?: ""), created: left(arguments.m.created_at ?: "", 10),
+            context: val(arguments.m.max_input_tokens ?: 0), output: val(arguments.m.max_tokens ?: 0),
+            vision: (caps.image_input.supported ?: false) == true,
+            efforts: efforts,
+            adaptive: (caps.thinking.types.adaptive.supported ?: false) == true,
+            structured: (caps.structured_outputs.supported ?: true) == true
+        };
+    }
+
     // ---------------------------------------------------------------- providers
 
     private struct function call(required string system, required string prompt, struct opts = {}, struct schema = {}) {
@@ -85,19 +149,34 @@ component {
     private struct function anthropic(string system, string prompt, string image, string mediaType, numeric maxTokens, string effort, struct schema) {
         var s = settings();
         var m = model(len(arguments.image) > 0);
+        // The model's own limits, from the Models API list (Settings, AI); unknown models get the request as asked.
+        var info = modelInfo(m);
+        var known = !structIsEmpty(info);
+        if (known && len(arguments.image) && !info.vision)
+            throw(type = "DotCFPress.AI", message = "#info.name# doesn't read images: choose a vision model in Settings, AI");
+        var maxTokens = known && info.output > 0 ? min(arguments.maxTokens, info.output) : arguments.maxTokens;
+        var system = arguments.system;
+        var structured = !structIsEmpty(arguments.schema) && (!known || info.structured);
+        if (!structIsEmpty(arguments.schema) && !structured)
+            system &= chr(10) & chr(10) & "Reply with one JSON object only, no other text, following this JSON Schema:" & chr(10) & serializeJSON(arguments.schema);
         var content = [];
         if (len(arguments.image))
             arrayAppend(content, { "type": "image", "source": { "type": "base64", "media_type": arguments.mediaType, "data": arguments.image } });
         arrayAppend(content, { "type": "text", "text": arguments.prompt });
         var body = {
             "model": m,
-            "max_tokens": arguments.maxTokens,
-            "system": arguments.system,
+            "max_tokens": maxTokens,
+            "system": system,
             "messages": [{ "role": "user", "content": content }]
         };
         var outputConfig = {};
-        if (listFind("low,medium,high,xhigh,max", arguments.effort) && reFindNoCase("^claude-(opus|sonnet|fable|haiku)-5", m)) outputConfig["effort"] = arguments.effort;
-        if (!structIsEmpty(arguments.schema)) outputConfig["format"] = { "type": "json_schema", "schema": arguments.schema };
+        if (known) {
+            var effort = listFind(variables.effortLevels, arguments.effort) ? effortFor(info, arguments.effort) : "";
+            if (len(effort)) outputConfig["effort"] = effort;
+        } else if (listFind(variables.effortLevels, arguments.effort) && reFindNoCase("^claude-(opus|sonnet|fable|haiku)-5", m)) {
+            outputConfig["effort"] = arguments.effort;
+        }
+        if (structured) outputConfig["format"] = { "type": "json_schema", "schema": arguments.schema };
         if (!structIsEmpty(outputConfig)) body["output_config"] = outputConfig;
         var headers = { "x-api-key": trim(s.apiKey), "anthropic-version": variables.anthropicVersion };
         if (listFindNoCase(variables.fallbackModels, m)) {
@@ -152,6 +231,20 @@ component {
             text = joined;
         }
         return { text: text, inputTokens: val(reply.usage.prompt_tokens ?: 0), outputTokens: val(reply.usage.completion_tokens ?: 0) };
+    }
+
+    /** GETs JSON (the Models API). Errors carry the provider's message. */
+    private struct function getJson(required string endpoint, required struct headers) {
+        var res = {};
+        cfhttp(url = arguments.endpoint, method = "GET", timeout = 30, result = "local.res", charset = "utf-8", throwOnError = false) {
+            cfhttpparam(type = "header", name = "User-Agent", value = "DotCFPress/#variables.app.version#");
+            for (var h in arguments.headers) cfhttpparam(type = "header", name = h, value = arguments.headers[h]);
+        }
+        var code = val(listFirst(res.statusCode ?: "0", " "));
+        var data = variables.app.util.fromJson(res.fileContent ?: "", {});
+        if (code >= 200 && code < 300 && isStruct(data)) return data;
+        var message = isStruct(data) && isStruct(data.error ?: "") ? (data.error.message ?: "") : "";
+        throw(type = "DotCFPress.AI", message = "The AI provider answered #code == 0 ? 'nothing (no connection)' : code#" & (len(message) ? ": " & message : ""));
     }
 
     /** POSTs JSON; retries once on 429, 5xx and 529 (overloaded). Errors carry the provider's message. */

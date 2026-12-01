@@ -6,7 +6,7 @@
  *       list (image beside the text), featured (the first one large), carousel (a row that slides)
  *       ratio: square, landscape, portrait, original · gap: none, small, normal, large · order: date, menu, title, random
  *       hover: zoom, overlay, outline · details: category, excerpt, none
- *   [testimonials layout="slider" category="kitchen" count="10" columns="1"]   layout: slider, grid, list
+ *   [testimonials layout="slider" category="kitchen" count="10" columns="1" service="16"]   layout: slider, grid, list; service: a page id
  *   [blog layout="boxes" columns="3" count="6" category="news" excerpt="yes" image="yes"]   layout: boxes, masonry, list, minimal
  *
  * The markup uses dp- classes styled by core/assets/blocks.css (themes restyle them); core/assets/blocks.js adds the
@@ -29,9 +29,20 @@ component {
 
     // ---------------------------------------------------------------- portfolio
 
-    public string function scPortfolio(struct attrs = {}) {
+    public string function scPortfolio(struct attrs = {}) { return portfolioBox(arguments.attrs).html; }
+
+    /**
+     * The portfolio on pages of their own (/gallery/, /gallery/page/2/, ...): attrs as scPortfolio's, with page (the
+     * page shown), base (the address of page 1) and allUrl (where "All" goes). show is the number on a page. "Load more"
+     * is a link to the next page, which the script brings in without leaving; filters are links to the categories.
+     * Returns html and pages (how many there are); past the last page html is empty.
+     */
+    public struct function portfolioPaged(struct attrs = {}) { return portfolioBox(arguments.attrs); }
+
+    private struct function portfolioBox(struct attrs = {}) {
         var a = attrsWith(arguments.attrs, { type: "standard", columns: 3, category: "", tag: "", filter: "no", count: 12, show: 0, more: "no",
-            ratio: "square", gap: "normal", order: "menu", hover: "zoom", details: "category", title: "" });
+            ratio: "square", gap: "normal", order: "menu", hover: "zoom", details: "category", title: "", page: 0, base: "", allUrl: "" });
+        var none = { html: "", pages: 1 };
         var type = pick(a.type, "standard,gallery,masonry,pinterest,list,featured,carousel", "standard");
         var cols = min(6, max(1, val(a.columns)));
         var tax = "portfolio-category";
@@ -43,14 +54,14 @@ component {
         }
         var termIds = [];
         for (var c in chosen) for (var tid in variables.app.content.withChildren(c.id)) arrayAppend(termIds, tid);
-        if (arrayLen(chosen) && !arrayLen(termIds)) return "";
+        if (arrayLen(chosen) && !arrayLen(termIds)) return none;
         // Portfolio tags (slugs): only projects with one of them (and in the chosen categories, when there are some).
         var tagIds = [];
         for (var tagSlug in variables.util.splitList(a.tag)) {
             var tg = variables.app.content.getTerm("portfolio-tag", tagSlug);
             if (!isNull(local.tg)) arrayAppend(tagIds, tg.id);
         }
-        if (len(trim(a.tag)) && !arrayLen(tagIds)) return "";
+        if (len(trim(a.tag)) && !arrayLen(tagIds)) return none;
         var listOpts = { type: "portfolio", termIds: arrayLen(tagIds) ? tagIds : termIds, perPage: min(500, max(1, val(a.count))), order: orderBy(a.order) };
         var items = variables.app.content.listPosts(listOpts).items;
         if (arrayLen(tagIds) && arrayLen(termIds)) {
@@ -59,7 +70,7 @@ component {
             var inCats = arrayMap(variables.app.content.listPosts(listOpts).items, function(x) { return x.id; });
             items = arrayFilter(items, function(x) { return arrayFind(inCats, x.id) > 0; });
         }
-        if (!arrayLen(items)) return "";
+        if (!arrayLen(items)) return none;
         var termsByPost = termsFor(items, tax);
         var parents = parentMap(tax);
 
@@ -78,15 +89,38 @@ component {
             });
         }
 
+        // On pages of their own: this page's projects; filters (more than one page) are links to the categories.
+        var paged = val(a.page) > 0 && val(a.show) > 0 && type != "carousel";
+        var pages = 1;
+        var pageNo = 1;
+        var linkFilters = false;
+        if (paged) {
+            var per = int(val(a.show));
+            pages = max(1, ceiling(arrayLen(items) / per));
+            pageNo = int(val(a.page));
+            if (pageNo > pages) return { html: "", pages: pages };
+            items = arraySlice(items, (pageNo - 1) * per + 1, min(per, arrayLen(items) - (pageNo - 1) * per));
+            if (pages > 1) {
+                linkFilters = true;
+                // A tag's projects across categories: a category link would leave the tag, so no filters.
+                if (len(trim(a.tag))) filterTerms = [];
+            }
+        }
+
         var ratio = pick(a.ratio, "square,landscape,portrait,original", "square");
         if (listFind("masonry,pinterest", type)) ratio = "original";
         var classes = "dp-portfolio dp-pf-#type# dp-pf-ratio-#ratio# dp-pf-gap-#pick(a.gap, 'none,small,normal,large', 'normal')# dp-pf-hover-#pick(a.hover, 'zoom,overlay,outline', 'zoom')#";
         var shown = val(a.show);
         var attrsHtml = ' class="#classes#" style="--dp-cols:#cols#" data-dp-portfolio';
-        if ((a.more == "yes" || a.more == true) && shown > 0 && shown < arrayLen(items)) attrsHtml &= ' data-show="#shown#"';
+        if (!linkFilters && !paged && (a.more == "yes" || a.more == true) && shown > 0 && shown < arrayLen(items)) attrsHtml &= ' data-show="#shown#"';
+        if (paged && pages > 1) attrsHtml &= ' data-dp-paged';
         var html = '<div' & attrsHtml & '>';
         if (len(trim(a.title))) html &= '<h2 class="dp-pf-heading">#e(a.title)#</h2>';
-        if (arrayLen(filterTerms)) {
+        if (arrayLen(filterTerms) && linkFilters) {
+            html &= '<nav class="dp-pf-filter" aria-label="Show projects in"><a href="#attr(len(a.allUrl) ? a.allUrl : a.base)#" aria-current="true">All</a>';
+            for (var lf in filterTerms) html &= '<a href="#attr(variables.app.router.termUrl(lf))#">#e(lf.name)#</a>';
+            html &= '</nav>';
+        } else if (arrayLen(filterTerms)) {
             html &= '<div class="dp-pf-filter" role="group" aria-label="Show projects in"><button type="button" aria-pressed="true" data-filter="*">All</button>';
             for (var f in filterTerms) html &= '<button type="button" aria-pressed="false" data-filter="#attr(f.slug)#">#e(f.name)#</button>';
             html &= '</div>';
@@ -116,21 +150,42 @@ component {
         }
         html &= type == "carousel" ? '</div></div>' : '</div>';
         if (find("data-show=", attrsHtml)) html &= '<div class="dp-pf-more"><button type="button" class="dp-button dp-button-outline" data-dp-more>Load more</button></div>';
-        return html & '</div>';
+        if (paged && pages > 1) {
+            var r = variables.app.router;
+            if (pageNo < pages) html &= '<div class="dp-pf-more"><a class="dp-button dp-button-outline" rel="next" href="#attr(r.paged(a.base, pageNo + 1))#" data-dp-next>Load more</a></div>';
+            // Every page by number, for those without the script (and for search engines).
+            html &= '<nav class="pagination dp-pf-pages" aria-label="Pages"><ul>';
+            for (var n = 1; n <= pages; n++) {
+                if (pages > 9 && n > 2 && n < pages - 1 && abs(n - pageNo) > 2) {
+                    if (n == 3 || n == pages - 2) html &= '<li class="gap" aria-hidden="true">…</li>';
+                    continue;
+                }
+                html &= n == pageNo ? '<li><span aria-current="page">#n#</span></li>' : '<li><a href="#attr(r.paged(a.base, n))#">#n#</a></li>';
+            }
+            html &= '</ul></nav>';
+        }
+        return { html: html & '</div>', pages: pages };
     }
 
     // ---------------------------------------------------------------- testimonials
 
     public string function scTestimonials(struct attrs = {}) {
-        var a = attrsWith(arguments.attrs, { layout: "slider", category: "", count: 10, columns: 1, order: "menu", autoplay: 7, title: "" });
+        var a = attrsWith(arguments.attrs, { layout: "slider", category: "", count: 10, columns: 1, order: "menu", autoplay: 7, title: "", service: "" });
         var layout = pick(a.layout, "slider,grid,list", "slider");
-        var opts = { type: "testimonial", perPage: min(100, max(1, val(a.count))), order: orderBy(a.order) };
+        var count = min(100, max(1, val(a.count)));
+        var service = int(val(a.service));
+        // With service (a page id), only the testimonials about that service: every one is read, then the first count kept.
+        var opts = { type: "testimonial", perPage: service > 0 ? 500 : count, order: orderBy(a.order) };
         if (len(a.category)) {
             var t = variables.app.content.getTerm("testimonial-category", a.category);
             if (isNull(local.t)) return "";
             opts.termId = t.id;
         }
         var items = variables.app.content.listPosts(opts).items;
+        if (service > 0) {
+            items = arrayFilter(items, function(p) { return arrayFind(variables.app.content.serviceIds(p), service) > 0; });
+            if (arrayLen(items) > count) items = arraySlice(items, 1, count);
+        }
         if (!arrayLen(items)) return "";
         var cols = min(4, max(1, val(a.columns)));
         var html = '<div class="dp-testimonials dp-t-#layout#" style="--dp-cols:#cols#">';

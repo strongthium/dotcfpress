@@ -27,6 +27,44 @@ component {
         return doc;
     }
 
+    /**
+     * The layout's JSON for the page builder, with each image's current address beside its id (mediaIdSrc, bgImageSrc,
+     * mediaIdsSrc): the builder draws its previews from those. A layout written by an import, a script or the AI has
+     * none, and a renamed image leaves an old one behind, so they're filled in afresh each time the editor opens.
+     */
+    public string function forEditor(any value) {
+        var doc = parse(arguments.value);
+        if (isNull(local.doc)) return isSimpleValue(arguments.value) ? arguments.value : "";
+        previewSources(doc, false);
+        return serializeJSON(doc);
+    }
+
+    /** Fills in the *Src addresses through a layout: slide images (in items) and backgrounds at full size, others large enough to look sharp. */
+    private void function previewSources(required any node, boolean inItems = false) {
+        if (isArray(arguments.node)) {
+            for (var x in arguments.node) previewSources(x, arguments.inItems);
+            return;
+        }
+        if (!isStruct(arguments.node)) return;
+        var media = variables.app.media;
+        for (var k in ["mediaId", "bgImage"]) {
+            if (!structKeyExists(arguments.node, k) || !isSimpleValue(arguments.node[k])) continue;
+            var m = val(arguments.node[k]) > 0 ? media.get(val(arguments.node[k])) : javacast("null", "");
+            arguments.node[k & "Src"] = isNull(local.m) ? "" : media.fileUrl(m, k == "bgImage" || arguments.inItems ? 0 : 800);
+        }
+        if (isArray(arguments.node.mediaIds ?: "")) {
+            // One address for each id, in the same order (the builder removes both by position).
+            arguments.node.mediaIdsSrc = arrayMap(arguments.node.mediaIds, function(id) {
+                var g = val(id) > 0 ? variables.app.media.get(val(id)) : javacast("null", "");
+                return isNull(local.g) ? "" : variables.app.media.fileUrl(g, 320);
+            });
+        }
+        for (var key in arguments.node) {
+            var v = arguments.node[key];
+            if (isStruct(v) || isArray(v)) previewSources(v, arguments.inItems || key == "items");
+        }
+    }
+
     /** The HTML of a layout (its JSON or the parsed struct). */
     public string function toHtml(any value) {
         var doc = parse(arguments.value);
@@ -156,7 +194,7 @@ component {
                     gap: s.gap ?: "normal", hover: s.hover ?: "zoom", details: s.details ?: "category", order: s.order ?: "menu" });
                 break;
             case "testimonials":
-                inner = shortcode("testimonials", { layout: s.layout ?: "slider", category: s.category ?: "", count: s.count ?: 10, columns: s.columns ?: 1, autoplay: s.autoplay ?: 7 });
+                inner = shortcode("testimonials", { layout: s.layout ?: "slider", category: s.category ?: "", count: s.count ?: 10, columns: s.columns ?: 1, autoplay: s.autoplay ?: 7, service: s.service ?: "" });
                 break;
             case "slider": inner = slider(s); break;
             case "tabs": inner = tabs(s); break;

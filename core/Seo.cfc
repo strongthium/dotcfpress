@@ -51,13 +51,19 @@ component {
             case "error":
                 title = "Something went wrong";
                 break;
+            case "comingSoon":
+                title = arguments.ctx.upcoming.title & " " & sep & " Coming soon";
+                break;
             default:
                 title = "Page not found";
         }
-        if (r.page > 1) title &= " " & sep & " Page " & r.page;
+        var paged = r.page > 1 && !listFind("notfound,error", r.type);
+        if (paged) title &= " " & sep & " Page " & r.page;
         var out = replaceList(template, "{title},{site},{sep},{tagline}", "#title#,#site#,#sep#,#o.get('site.tagline', '')#");
         out = trim(reReplace(out, "\s+", " ", "all"));
         out = reReplace(out, "^[#sep#\s]+|[#sep#\s]+$", "", "all");
+        // A title written for the page (no {title} in it) still says which page of a listing this is.
+        if (paged && !findNoCase("Page " & r.page, out)) out &= " " & sep & " Page " & r.page;
         return app.hooks.applyFilters("document_title", out, { ctx: arguments.ctx });
     }
 
@@ -93,7 +99,8 @@ component {
             case "single": case "page": case "posts":
                 if (len(trim(arguments.ctx.post.canonical))) return trim(arguments.ctx.post.canonical);
                 path = app.router.postUrl(arguments.ctx.post);
-                if (r.type == "posts") path = app.router.paged(path, r.page);
+                // A listing, or a page whose template lists things over several pages (dp.paging): /blog/page/2/
+                if (r.type != "single") path = app.router.paged(path, r.page);
                 break;
             case "home": path = app.router.paged("/", r.page); break;
             case "category": case "tag": case "taxonomy": path = app.router.paged(app.router.termUrl(arguments.ctx.term), r.page); break;
@@ -107,13 +114,90 @@ component {
     public boolean function noindex(required struct ctx) {
         var o = variables.app.options;
         var r = arguments.ctx.route;
-        if (listFind("notfound,error", r.type)) return true;
+        if (listFind("notfound,error,comingSoon", r.type)) return true;
         if (r.type == "search") return o.get("seo.noindexSearch", true);
         // An author's page repeats the blog when one person writes it: kept out unless Settings, SEO says otherwise.
         if (r.type == "author") return o.get("seo.noindexArchives", false) || o.get("seo.noindexAuthors", true);
         if (listFind("category,tag,taxonomy,typeArchive", r.type)) return o.get("seo.noindexArchives", false);
         if (structKeyExists(arguments.ctx, "post") && listFind("single,page,posts", r.type)) return arguments.ctx.post.noindex == 1;
         return false;
+    }
+
+    /**
+     * The Google tag (Settings, Code), cleaned: {id, path, also: [ids], load: "now" or "interaction", gtm, src}. id is
+     * empty when no valid tag is set. path is the tag's measurement path in DotCF's Google tag gateway (Sites, the site,
+     * Proxied paths), /metrics/ form, or empty to load from www.googletagmanager.com.
+     */
+    public struct function googleTag(struct cfg) {
+        var c = isNull(arguments.cfg) ? variables.app.options.get("code.googleTag", {}) : arguments.cfg;
+        if (!isStruct(c)) c = {};
+        var id = uCase(trim(c.id ?: ""));
+        if (!reFind("^(G|AW|GT|DC|GTM)-[A-Z0-9]{4,20}$", id)) id = "";
+        var at = reReplace(reReplace(trim(c.path ?: ""), "\\", "/", "all"), "/+$", "");
+        if (len(at) && left(at, 1) != "/") at = "/" & at;
+        at = len(at) && reFind("^(/[A-Za-z0-9._~-]+)+$", at) ? at & "/" : "";
+        var also = [];
+        for (var x in listToArray(uCase(c.also ?: ""), ", ;#chr(10)##chr(13)##chr(9)#")) {
+            if (reFind("^(G|AW|GT|DC)-[A-Z0-9]{4,20}$", x) && x != id && !arrayFind(also, x)) arrayAppend(also, x);
+        }
+        var gtm = left(id, 4) == "GTM-";
+        // Google Ads conversion for clicks on a phone number: its send_to (AW-123456789/label).
+        var call = trim(c.call ?: "");
+        if (gtm || !reFind("^AW-[0-9]{4,20}/[A-Za-z0-9_-]{4,40}$", call)) call = "";
+        return { id: id, path: at, also: gtm ? [] : also, load: (c.load ?: "now") == "interaction" ? "interaction" : "now", gtm: gtm, call: call,
+            src: len(at) ? (gtm ? at & "?id=" & id : at) : (gtm ? "https://www.googletagmanager.com/gtm.js?id=" & id : "https://www.googletagmanager.com/gtag/js?id=" & id) };
+    }
+
+    /**
+     * The Google tag for the top of <head>: Google's own snippet (gtag.js, or Tag Manager's), loading from the
+     * measurement path when there is one. With load "interaction", gtag() works at once but the script waits for the
+     * visitor's first tap, scroll, key or mouse move, or loads at once after a form is sent (dp_sent), so the
+     * conversion is measured; window.dpGoogleTag() loads it on demand.
+     */
+    public string function googleTagSnippet(struct cfg) {
+        var t = isNull(arguments.cfg) ? googleTag() : googleTag(arguments.cfg);
+        if (!len(t.id)) return "";
+        var util = variables.app.util;
+        var nl = chr(10);
+        var later = t.load == "interaction";
+        var loader = later
+            ? "  (function(){var d=0,ev=['pointerdown','pointermove','keydown','touchstart','scroll','wheel'],o={passive:true,capture:true};" & nl
+                & "  function load(){if(d)return;d=1;ev.forEach(function(e){removeEventListener(e,load,o);});var s=document.createElement('script');s.async=true;s.src=#util.js(t.src)#;document.head.appendChild(s);}" & nl
+                & "  window.dpGoogleTag=load;if(/[?&]dp_sent=/.test(location.search))load();else ev.forEach(function(e){addEventListener(e,load,o);});})();" & nl
+            : "";
+        if (t.gtm) {
+            if (later) return "<!-- Google Tag Manager -->" & nl & "<script>" & nl & "  window.dataLayer=window.dataLayer||[];dataLayer.push({'gtm.start':new Date().getTime(),event:'gtm.js'});" & nl & loader & "</script>" & nl & "<!-- End Google Tag Manager -->";
+            return "<!-- Google Tag Manager -->" & nl & "<script>(function(w,d,s,l,i){w[l]=w[l]||[];w[l].push({'gtm.start':" & nl
+                & "new Date().getTime(),event:'gtm.js'});var f=d.getElementsByTagName(s)[0]," & nl
+                & "j=d.createElement(s),dl=l!='dataLayer'?'&l='+l:'';j.async=true;j.src=" & nl
+                & util.js(len(t.path) ? t.path & "?id=" : "https://www.googletagmanager.com/gtm.js?id=") & "+i+dl;f.parentNode.insertBefore(j,f);" & nl
+                & "})(window,document,'script','dataLayer','#t.id#');</script>" & nl & "<!-- End Google Tag Manager -->";
+        }
+        var out = "<!-- Google tag (gtag.js) -->" & nl;
+        if (!later) out &= '<script async src="#util.attr(t.src)#"></script>' & nl;
+        out &= "<script>" & nl & "  window.dataLayer = window.dataLayer || [];" & nl & "  function gtag(){dataLayer.push(arguments);}" & nl & "  gtag('js', new Date());" & nl;
+        var ids = arrayMerge([t.id], t.also);
+        for (var cid in ids) out &= "  gtag('config', '#cid#');" & nl;
+        out &= loader;
+        // Clicks on phone links (tel:): a click_to_call event for Analytics and, when set, the Ads conversion. The call
+        // waits for the conversion to be sent (at most 0.8 s), as Google's own snippet for phone clicks does.
+        var ga = arrayLen(arrayFilter(ids, function(x) { return left(x, 2) == "G-"; })) > 0;
+        if (ga || len(t.call)) {
+            out &= "  document.addEventListener('click',function(e){var a=e.target.closest&&e.target.closest('a[href^=""tel:""]');" & nl
+                & "  if(!a||e.defaultPrevented||e.button||e.metaKey||e.ctrlKey||e.shiftKey||e.altKey)return;if(window.dpGoogleTag)dpGoogleTag();" & nl;
+            if (ga) out &= "  gtag('event','click_to_call',{link_url:a.href});" & nl;
+            if (len(t.call)) out &= "  e.preventDefault();var h=a.href,go=0,f=function(){if(!go){go=1;location.href=h;}};" & nl
+                & "  gtag('event','conversion',{send_to:#util.js(t.call)#,event_callback:f});setTimeout(f,800);" & nl;
+            out &= "  });" & nl;
+        }
+        return out & "</script>";
+    }
+
+    /** Tag Manager's <noscript> part, for the page's <body> (empty for gtag.js or no tag). */
+    public string function googleTagNoscript() {
+        var t = googleTag();
+        if (!t.gtm) return "";
+        return '<!-- Google Tag Manager (noscript) --><noscript><iframe src="https://www.googletagmanager.com/ns.html?id=#t.id#" height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>';
     }
 
     /** Everything for <head> except the theme's own: title, meta, links, Open Graph, cards, JSON-LD. */
@@ -133,7 +217,8 @@ component {
         if (noindex(arguments.ctx)) arrayAppend(tags, '<meta name="robots" content="noindex, follow">');
         else arrayAppend(tags, '<meta name="robots" content="index, follow, max-image-preview:large, max-snippet:-1, max-video-preview:-1">');
         if (len(canon)) arrayAppend(tags, '<link rel="canonical" href="#util.attr(canon)#">');
-        if (r.type == "home" || r.type == "posts" || listFind("category,tag,author,taxonomy,typeArchive", r.type)) {
+        if (r.type == "home" || r.type == "posts" || listFind("category,tag,author,taxonomy,typeArchive", r.type)
+            || (r.type == "page" && (arguments.ctx.pagination.paged ?: false))) {
             var p = arguments.ctx.pagination;
             var base = r.type == "home" ? "/" : reReplace(reReplace(canon, "^https?://[^/]+", ""), "page/\d+/$", "");
             if (p.page > 1) arrayAppend(tags, '<link rel="prev" href="#util.attr(app.siteUrl() & app.router.paged(base, p.page - 1))#">');
@@ -278,13 +363,83 @@ component {
                 });
                 if (arrayLen(questions)) arrayAppend(graph, { "@type": "FAQPage", "@id": arguments.canon & "##faq", "mainEntity": questions });
             }
+            // Testimonials shown on the page: each service they're about, and the reviews themselves. A service's own page
+            // carries that service and its reviews. Google reads reviews only on a few types (Organization yes, Service
+            // no), so the reviews and the overall rating sit on the business, which the services name as provider.
+            var rv = isStruct(arguments.ctx.post ?: "") && (r.type ?: "") == "page" ? serviceReviews(publisherId, arguments.ctx.post.id) : { services: [], reviews: [] };
+            if (!arrayLen(rv.services) && showsTestimonials(arguments.ctx)) rv = serviceReviews(publisherId);
+            for (var service in rv.services) arrayAppend(graph, service);
+            if (arrayLen(rv.reviews) && graph[1]["@type"] == "Organization") {
+                graph[1]["review"] = rv.reviews;
+                graph[1]["aggregateRating"] = rv.rating;
+            }
             if (o.get("seo.breadcrumbs", true) && r.type != "home") {
                 var items = [{ "@type": "ListItem", "position": 1, "name": "Home", "item": siteUrl & "/" }];
                 for (var crumb in breadcrumbs(arguments.ctx)) arrayAppend(items, { "@type": "ListItem", "position": arrayLen(items) + 1, "name": crumb.name, "item": siteUrl & crumb.url });
-                arrayAppend(graph, { "@type": "BreadcrumbList", "@id": arguments.canon & "##breadcrumb", "itemListElement": items });
+                // Named after the page it leads to, so Search Console lists it by name instead of "Unnamed item".
+                arrayAppend(graph, { "@type": "BreadcrumbList", "@id": arguments.canon & "##breadcrumb", "name": items[arrayLen(items)].name, "itemListElement": items });
             }
         }
         return { "@context": "https://schema.org", "@graph": graph };
+    }
+
+    /**
+     * Whether the page lists testimonials: its text or layout holds [testimonials], or the theme says so (the
+     * shows_testimonials filter, for a template that lists them itself).
+     */
+    public boolean function showsTestimonials(required struct ctx) {
+        var p = arguments.ctx.post ?: "";
+        if (!isStruct(p) || !listFind("page,single", arguments.ctx.route.type ?: "")) return false;
+        var own = findNoCase("[testimonials", p.content ?: "") > 0 || findNoCase('"testimonials"', p.blocks ?: "") > 0;
+        return variables.app.hooks.applyFilters("shows_testimonials", own, { ctx: arguments.ctx }) == true;
+    }
+
+    /**
+     * The service pages the published testimonials are about (those with a rating and a service), as schema.org
+     * Service nodes, and the testimonials as Reviews (each once, however many services it names). A review is by the
+     * client the testimonial is titled with ("Anonymous" when untitled), dated when it was published. rating averages
+     * every rated testimonial on the site. With serviceId, only that service and its reviews.
+     * Returns {services, reviews, rating}.
+     */
+    public struct function serviceReviews(required string publisherId, numeric serviceId = 0) {
+        var app = variables.app;
+        var util = app.util;
+        var siteUrl = app.siteUrl();
+        var byService = [:];
+        var reviews = [];
+        var total = 0;
+        var count = 0;
+        for (var t in app.content.listPosts({ type: "testimonial", status: "published", perPage: 500 }).items) {
+            var m = app.content.meta(t);
+            var stars = min(5, val(m.rating ?: 0));
+            if (stars < 1) continue;
+            total += stars;
+            count++;
+            var listed = false;
+            // A testimonial about several services is about each of them.
+            for (var key in app.content.serviceIds(t)) {
+                if (arguments.serviceId > 0 && key != arguments.serviceId) continue;
+                if (!structKeyExists(byService, key)) {
+                    var page = app.content.getPost(key);
+                    if (isNull(local.page) || page.status != "published") continue;
+                    var address = siteUrl & app.router.postUrl(page);
+                    byService[key] = { "@type": "Service", "@id": address & "##service", "name": page.title, "serviceType": page.title,
+                        "url": address, "provider": { "@id": arguments.publisherId } };
+                }
+                if (listed) continue;
+                listed = true;
+                // The testimonial's title is the client's name, as the quote cards show it.
+                var who = trim(util.stripHtml(t.title));
+                arrayAppend(reviews, { "@type": "Review", "author": { "@type": "Person", "name": len(who) ? who : "Anonymous" },
+                    "datePublished": dateFormat(util.parseDbDate(t.published_at), "yyyy-mm-dd"),
+                    "reviewBody": trim(util.stripHtml(t.content)),
+                    "reviewRating": { "@type": "Rating", "ratingValue": stars, "bestRating": 5, "worstRating": 1 } });
+            }
+        }
+        var out = [];
+        for (var k in byService) arrayAppend(out, byService[k]);
+        return { services: out, reviews: reviews,
+            rating: count ? { "@type": "AggregateRating", "ratingValue": round(total / count * 10) / 10, "reviewCount": count, "bestRating": 5, "worstRating": 1 } : {} };
     }
 
     /** The trail to a page after Home: [{name, url}]. */
@@ -417,6 +572,15 @@ component {
             for (var p in list) {
                 if (p.noindex == 1 || len(trim(p.canonical))) continue;
                 var e = { loc: app.siteUrl() & app.router.postUrl(p), lastmod: len(p.updated_at) ? p.updated_at : p.published_at, images: [] };
+                // A page that lists things (the front page, the blog, the portfolio) changed when what it lists did.
+                var role = sitemapRole(p);
+                if (len(role.lists)) {
+                    var newest = app.db.scalar("SELECT MAX(COALESCE(NULLIF(updated_at, ''), published_at)) AS lastmod FROM {posts} WHERE type IN (:types)"
+                        & " AND status = 'published' AND published_at <= :now", { types: { value: role.lists, list: true }, now: app.util.dbDate() }, "");
+                    if (len(newest ?: "") && newest > e.lastmod) e.lastmod = newest;
+                }
+                e.priority = role.priority;
+                e.changefreq = changeFreq(e.lastmod, len(role.lists) > 0);
                 if (images) {
                     var ids = [];
                     if (val(p.featured_media_id)) arrayAppend(ids, val(p.featured_media_id));
@@ -430,13 +594,20 @@ component {
             }
         } else {
             var taxKey = arguments.part == "categories" ? "category" : (arguments.part == "tags" ? "tag" : arguments.part);
+            var termPriority = taxKey == "tag" || reFindNoCase("tag$", taxKey) ? 0.4 : 0.5;
             for (var t in app.content.listTerms(taxKey, true)) {
-                if (t.post_count > 0) arrayAppend(entries, { loc: app.siteUrl() & app.router.termUrl(t), lastmod: "", images: [] });
+                if (t.post_count <= 0) continue;
+                var tLast = termLastmod(t);
+                arrayAppend(entries, { loc: app.siteUrl() & app.router.termUrl(t), lastmod: tLast, images: [],
+                    priority: termPriority, changefreq: changeFreq(tLast, false) });
             }
         }
         entries = app.hooks.applyFilters("sitemap_entries", entries, { part: arguments.part });
         for (var e in entries) {
-            xml &= "  <url><loc>" & app.util.xml(e.loc) & "</loc>" & (len(e.lastmod) ? "<lastmod>" & app.util.isoDate(e.lastmod) & "</lastmod>" : "");
+            var em = len(e.lastmod ?: "") ? app.util.isoDate(e.lastmod) : "";
+            xml &= "  <url><loc>" & app.util.xml(e.loc) & "</loc>" & (len(em) ? "<lastmod>" & em & "</lastmod>" : "")
+                & (len(e.changefreq ?: "") ? "<changefreq>" & e.changefreq & "</changefreq>" : "")
+                & (isNumeric(e.priority ?: "") ? "<priority>" & numberFormat(e.priority, "0.0") & "</priority>" : "");
             for (var img in e.images) xml &= "<image:image><image:loc>" & app.util.xml(img) & "</image:loc></image:image>";
             xml &= "</url>" & nl;
         }
@@ -473,11 +644,66 @@ component {
             if (!val(app.db.scalar("SELECT COUNT(*) " & listed, params, 0))) return { files: 0, lastmod: "" };
             var n = val(app.db.scalar("SELECT COUNT(*) " & published, params, 0));
             var last = app.db.scalar("SELECT MAX(updated_at) " & listed, params, "");
+            // The pages' file lists the front page, the blog and the portfolio, which change with what they list.
+            if (params.type == "page") {
+                var newest = app.db.scalar("SELECT MAX(COALESCE(NULLIF(updated_at, ''), published_at)) AS lastmod FROM {posts} WHERE type IN ('post','portfolio','testimonial')"
+                    & " AND status = 'published' AND published_at <= :now", { now: params.now }, "");
+                if (len(newest ?: "") && newest > (last ?: "")) last = newest;
+            }
             return { files: ceiling(n / 1000), lastmod: last };
         }
         var taxKey = arguments.part == "categories" ? "category" : (arguments.part == "tags" ? "tag" : arguments.part);
         var used = arrayFilter(app.content.listTerms(taxKey, true), function(t) { return t.post_count > 0; });
-        return { files: arrayLen(used) ? 1 : 0, lastmod: "" };
+        var last = "";
+        for (var u in used) {
+            var ul = termLastmod(u);
+            if (len(ul) && (!len(last) || ul > last)) last = ul;
+        }
+        return { files: arrayLen(used) ? 1 : 0, lastmod: last };
+    }
+
+    /** When a term's listing last changed: the newest change to what it lists (its own posts and those under it). */
+    private string function termLastmod(required struct term) {
+        var app = variables.app;
+        // Asked for by the index and by the file in the same request: worked out once.
+        request.dpTermLastmods = request.dpTermLastmods ?: {};
+        if (structKeyExists(request.dpTermLastmods, arguments.term.id)) return request.dpTermLastmods[arguments.term.id];
+        var ids = app.content.withChildren(arguments.term.id);
+        var last = app.db.scalar("SELECT MAX(COALESCE(NULLIF(p.updated_at, ''), p.published_at)) AS lastmod FROM {posts} p JOIN {post_terms} pt ON pt.post_id = p.id"
+            & " WHERE pt.term_id IN (:ids) AND p.status = 'published' AND p.published_at <= :now",
+            { ids: { value: arrayToList(ids), list: true, cfsqltype: "integer" }, now: app.util.dbDate() }, "");
+        request.dpTermLastmods[arguments.term.id] = last ?: "";
+        return request.dpTermLastmods[arguments.term.id];
+    }
+
+    /**
+     * An address's place in the sitemap: priority (0.0 to 1.0: the front page most, then the listing pages and
+     * top-level pages such as the services, projects, articles, then pages under others) and lists (the types a page
+     * lists, so its last change is theirs).
+     */
+    private struct function sitemapRole(required struct post) {
+        var app = variables.app;
+        var p = arguments.post;
+        if (p.type == "post") return { priority: 0.6, lists: "" };
+        if (p.type != "page") return { priority: 0.7, lists: "" };
+        if (app.router.postUrl(p) == app.router.link("/")) return { priority: 1.0, lists: "post,portfolio,testimonial" };
+        var listings = { blogPage: "post,portfolio", portfolioPage: "portfolio", testimonialsPage: "testimonial" };
+        for (var k in listings) if (val(app.themes.setting(k) ?: 0) == p.id) return { priority: 0.8, lists: listings[k] };
+        return { priority: val(p.parent_id ?: 0) ? 0.6 : 0.8, lists: "" };
+    }
+
+    /**
+     * How often an address is worth fetching again, from how recently it changed: what changed lately is likely to
+     * change again; what has stood for a year rarely does. Listings (often) change whenever something new appears.
+     */
+    private string function changeFreq(string lastmod = "", boolean listing = false) {
+        var d = variables.app.util.parseDbDate(arguments.lastmod);
+        if (!isDate(d)) return arguments.listing ? "weekly" : "monthly";
+        var days = dateDiff("d", d, now());
+        if (days <= 7) return arguments.listing ? "daily" : "weekly";
+        if (days <= 90) return arguments.listing ? "weekly" : "monthly";
+        if (days <= 365) return "monthly";
+        return "yearly";
     }
 
     // ---------------------------------------------------------------- feed

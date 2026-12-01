@@ -141,6 +141,19 @@ component {
         return html & '</nav>';
     }
 
+    /**
+     * A column heading that sorts a list: a link to base with sort=key, first in firstDir, then the other way. The column
+     * sorted by now is marked (aria-sort and an arrow). hash is added after the query (#attention).
+     */
+    public string function sortHeader(required string label, required string key, string sort = "", string dir = "asc", string base = "", string firstDir = "asc", string hash = "") {
+        var active = arguments.sort == arguments.key;
+        var next = active ? (arguments.dir == "desc" ? "asc" : "desc") : arguments.firstDir;
+        var href = arguments.base & (find("?", arguments.base) ? "&" : "?") & "sort=" & encodeForURL(arguments.key) & "&dir=" & next & arguments.hash;
+        var aria = active ? ' aria-sort="#arguments.dir == 'desc' ? 'descending' : 'ascending'#"' : "";
+        var arrow = active ? (arguments.dir == "desc" ? "&##9660;" : "&##9650;") : "";
+        return '<th#aria#><a class="sort-link#active ? ' is-active' : ''#" href="#attr(href)#">#e(arguments.label)#<span class="sort-arrow" aria-hidden="true">#arrow#</span></a></th>';
+    }
+
     public string function statusBadge(required struct post) {
         var label = arguments.post.status;
         if (label == "published" && variables.app.router.isFuture(arguments.post)) label = "scheduled";

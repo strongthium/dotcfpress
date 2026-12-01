@@ -117,6 +117,8 @@ component {
                 return ["search.cfm", "index.cfm"];
             case "error":
                 return ["error.cfm", "404.cfm", "index.cfm"];
+            case "comingSoon":
+                return ["coming-soon.cfm", "404.cfm", "index.cfm"];
             default:
                 return ["404.cfm", "index.cfm"];
         }

@@ -71,10 +71,19 @@ if (cgi.request_method == "POST") {
             case "ai":
                 current = o.get("ai", {});
                 key = trim(form.apiKey ?: "");
-                o.update("ai", { provider: listFind("none,anthropic,openai,compatible", form.provider ?: "") ? form.provider : "none",
+                provider = listFind("none,anthropic,openai,compatible", form.provider ?: "") ? form.provider : "none";
+                // Claude's models come from drop-downs (the Models API list); other providers' are typed.
+                claude = provider == "anthropic";
+                o.update("ai", { provider: provider,
                     apiKey: len(key) ? key : (bool("clearKey") ? "" : (current.apiKey ?: "")),
-                    baseUrl: trim(form.baseUrl ?: ""), model: trim(form.model ?: ""), visionModel: trim(form.visionModel ?: ""),
-                    effort: listFind("low,medium,high", form.effort ?: "") ? form.effort : "medium", timeoutSeconds: num("timeoutSeconds", 180, 30) });
+                    baseUrl: trim(form.baseUrl ?: ""),
+                    model: trim(claude ? (form.claudeModel ?: "") : (form.model ?: "")),
+                    visionModel: trim(claude ? (form.claudeVisionModel ?: "") : (form.visionModel ?: "")),
+                    effort: listFind("low,medium,high,xhigh,max", form.effort ?: "") ? form.effort : "medium", timeoutSeconds: num("timeoutSeconds", 180, 30) });
+                // A new key (or none listed yet): load its models now, so the drop-downs are ready.
+                if (claude && (len(key) || !arrayLen(app.llm.anthropicModels())) && len(o.get("ai.apiKey", ""))) {
+                    try { app.llm.fetchAnthropicModels(); } catch (any e) { arrayAppend(errors, "Saved, but the model list couldn't be loaded: " & e.message); }
+                }
                 break;
             case "mail":
                 if (len(trim(form.mailFrom ?: "")) && !isValid("email", trim(form.mailFrom))) throw(type = "DotCFPress.Invalid", message = "The sender must be an email address");
@@ -82,7 +91,15 @@ if (cgi.request_method == "POST") {
                 o.update("forms", { rateLimitPerHour: num("rateLimit", 10, 1) });
                 break;
             case "code":
-                o.update("code", { head: form.headCode ?: "", footer: form.footerCode ?: "" });
+                gt = { id: trim(form.gtagId ?: ""), path: trim(form.gtagPath ?: ""), also: trim(form.gtagAlso ?: ""), load: (form.gtagLoad ?: "") == "interaction" ? "interaction" : "now", call: trim(form.gtagCall ?: "") };
+                gtClean = app.seo.googleTag(gt);
+                if (len(gt.id) && !len(gtClean.id)) throw(type = "DotCFPress.Invalid", message = "The Google tag ID looks like G-XXXXXXX, AW-123456789 or GTM-XXXXXXX");
+                if (len(gt.path) && !len(gtClean.path)) throw(type = "DotCFPress.Invalid", message = "The measurement path is a path of the site, like /metrics/");
+                if (len(gt.call) && !len(gtClean.call)) throw(type = "DotCFPress.Invalid", message = "The call conversion is the tag ID, a slash and the label, like AW-123456789/AbC-D_efG (a Google tag, not Tag Manager)");
+                gt.id = gtClean.id;
+                gt.path = gtClean.path;
+                gt.also = arrayToList(gtClean.also, ", ");
+                o.update("code", { head: form.headCode ?: "", footer: form.footerCode ?: "", googleTag: gt });
                 base = function(v, fallback) { var b = lCase(reReplace(trim(v), "[^A-Za-z0-9_-]", "", "all")); return len(b) ? b : fallback; };
                 o.update("permalinks", { portfolioBase: base(form.portfolioBase ?: "", "portfolio-item"), portfolioCategoryBase: base(form.portfolioCategoryBase ?: "", "portfolio-category"), portfolioTagBase: base(form.portfolioTagBase ?: "", "portfolio-tag") });
                 app.markStale();
@@ -235,21 +252,72 @@ ai = o.get("ai", {});
     </cfcase>
 
     <cfcase value="ai">
+      <cfscript>
+      aiModels = app.llm.anthropicModels();
+      aiModelId = ai.provider eq "anthropic" ? app.llm.model() : "";
+      aiListed = false;
+      for (aiM in aiModels) if (aiM.id eq aiModelId) aiListed = true;
+      // The list the page's script works from: each model's limits, efforts and whether it reads images.
+      aiModelsJson = serializeJSON(aiModels);
+      aiNames = { "low": "Low (fast, cheaper)", "medium": "Medium", "high": "High", "xhigh": "Extra high", "max": "Max (most thorough, slowest)" };
+      </cfscript>
       <p class="muted">One connection, used everywhere DotCFPress can use AI: image descriptions and tags, content analysis, SEO suggestions and the writer.</p>
+      <div data-ai-settings data-models="#ui.attr(aiModelsJson)#" data-saved-key="#len(ai.apiKey) ? 'yes' : ''#" data-default-model="claude-opus-5-5">
       #ui.field("Provider", ui.select("provider", [{ value: "none", label: "None" }, { value: "anthropic", label: "Anthropic (Claude)" }, { value: "openai", label: "OpenAI" }, { value: "compatible", label: "OpenAI-compatible server" }], ai.provider), "", "f-provider")#
-      #ui.field("API key", ui.input("apiKey", "", { type: "password", autocomplete: "off", placeholder: len(ai.apiKey) ? "Saved (…" & right(ai.apiKey, 4) & "). Type to replace." : "" }), "Stored in the site's database.", "f-apiKey")#
-      <cfif len(ai.apiKey)>#ui.toggle("clearKey", false, "Remove the saved key")#</cfif>
-      #ui.field("Base URL", ui.input("baseUrl", ai.baseUrl, { placeholder: "https://api.example.com/v1" }), "For an OpenAI-compatible server (a local model server, a gateway). Empty for Anthropic and OpenAI.", "f-baseUrl")#
-      <div class="grid-2">
-        #ui.field("Model", ui.input("model", ai.model, { placeholder: ai.provider eq "anthropic" ? "claude-opus-5-5" : "" }), "Anthropic: empty uses claude-opus-5-5.", "f-model")#
-        #ui.field("Vision model", ui.input("visionModel", ai.visionModel, { placeholder: "Empty: the same model" }), "For image descriptions.", "f-visionModel")#
+      <div data-ai-for="anthropic openai compatible">
+        #ui.field("API key", ui.input("apiKey", "", { type: "password", autocomplete: "off", placeholder: len(ai.apiKey) ? "Saved (…" & right(ai.apiKey, 4) & "). Type to replace." : "" }), "Stored in the site's database.<span data-ai-for=""compatible""> Optional for a local server.</span>", "f-apiKey")#
+        <cfif len(ai.apiKey)>#ui.toggle("clearKey", false, "Remove the saved key")#</cfif>
       </div>
-      <div class="grid-2">
-        #ui.field("Effort", ui.select("effort", [{ value: "low", label: "Low (fast, cheaper)" }, { value: "medium", label: "Medium" }, { value: "high", label: "High (most thorough)" }], ai.effort), "How hard Claude thinks for the writer. Analysis and descriptions use low.", "f-effort")#
+      <div data-ai-for="compatible">
+        #ui.field("Base URL", ui.input("baseUrl", ai.baseUrl, { placeholder: "https://api.example.com/v1" }), "The server's OpenAI-style address (a local model server, a gateway).", "f-baseUrl")#
+      </div>
+
+      <div data-ai-for="anthropic">
+        <div class="grid-2">
+          <div class="field">
+            <label for="f-claudeModel">Model</label>
+            <select name="claudeModel" id="f-claudeModel" data-claude-model>
+              <cfif !arrayLen(aiModels)><option value="#ui.attr(aiModelId)#">#ui.e(len(aiModelId) ? aiModelId : "claude-opus-5-5")#</option></cfif>
+              <cfloop array="#aiModels#" item="aiM"><option value="#ui.attr(aiM.id)#"<cfif aiM.id eq aiModelId> selected</cfif>>#ui.e(aiM.name)##aiM.id eq "claude-opus-5-5" ? " (recommended)" : ""#</option></cfloop>
+              <cfif arrayLen(aiModels) and len(aiModelId) and !aiListed><option value="#ui.attr(aiModelId)#" selected>#ui.e(aiModelId)# (not in the list)</option></cfif>
+            </select>
+            <p class="help" data-claude-model-info></p>
+          </div>
+          <div class="field">
+            <label for="f-claudeVisionModel">Vision model</label>
+            <select name="claudeVisionModel" id="f-claudeVisionModel" data-claude-vision>
+              <option value="">Same as the model</option>
+              <cfloop array="#aiModels#" item="aiM"><cfif aiM.vision><option value="#ui.attr(aiM.id)#"<cfif aiM.id eq ai.visionModel> selected</cfif>>#ui.e(aiM.name)#</option></cfif></cfloop>
+              <cfif len(ai.visionModel) and !arrayLen(arrayFilter(aiModels, function(x) { return x.id eq ai.visionModel; }))><option value="#ui.attr(ai.visionModel)#" selected>#ui.e(ai.visionModel)#</option></cfif>
+            </select>
+            <p class="help">For image descriptions and tags. Only models that read images are listed.</p>
+          </div>
+        </div>
+        <p class="small row"><button class="btn small ghost" type="button" data-claude-refresh>Reload the model list</button><span class="muted" data-claude-status><cfif arrayLen(aiModels)>#arrayLen(aiModels)# models, listed #ui.e(replace(o.get("ai.models.fetchedAt", ""), "T", " "))#.<cfelseif len(ai.apiKey)>The list loads from Anthropic with your key.<cfelse>Enter your API key to load the models it can use.</cfif></span></p>
+      </div>
+
+      <div class="grid-2" data-ai-for="openai compatible">
+        #ui.field("Model", ui.input("model", ai.provider neq "anthropic" ? ai.model : "", { placeholder: "the model's name, as the provider writes it" }), "", "f-model")#
+        #ui.field("Vision model", ui.input("visionModel", ai.provider neq "anthropic" ? ai.visionModel : "", { placeholder: "Empty: the same model" }), "For image descriptions.", "f-visionModel")#
+      </div>
+
+      <div class="grid-2" data-ai-for="anthropic openai compatible">
+        <div data-ai-for="anthropic" data-claude-effort-field>
+          <div class="field">
+            <label for="f-effort">Effort</label>
+            <select name="effort" id="f-effort" data-claude-effort>
+              <cfloop list="low,medium,high,xhigh,max" index="aiLevel"><option value="#aiLevel#"<cfif aiLevel eq (ai.effort ?: "medium")> selected</cfif>>#aiNames[aiLevel]#</option></cfloop>
+            </select>
+            <p class="help" data-claude-effort-help>How hard Claude thinks for the writer. Analysis and descriptions use low. A level the model doesn't take falls back to the nearest one below.</p>
+          </div>
+        </div>
         #ui.field("Time limit", ui.input("timeoutSeconds", ai.timeoutSeconds, { type: "number", min: 30 }), "Seconds per request.", "f-timeoutSeconds")#
       </div>
-      <div class="row"><button class="btn small" type="button" data-ai-test>Test the connection</button><span class="muted small" data-ai-test-result></span></div>
-      <p class="muted small">Used so far: #numberFormat(ai.usage.requests ?: 0)# requests, #numberFormat(ai.usage.inputTokens ?: 0)# tokens in, #numberFormat(ai.usage.outputTokens ?: 0)# out.</p>
+      <div data-ai-for="anthropic openai compatible">
+        <div class="row"><button class="btn small" type="button" data-ai-test>Test the connection</button><span class="muted small" data-ai-test-result></span></div>
+        <p class="muted small">Used so far: #numberFormat(ai.usage.requests ?: 0)# requests, #numberFormat(ai.usage.inputTokens ?: 0)# tokens in, #numberFormat(ai.usage.outputTokens ?: 0)# out.</p>
+      </div>
+      </div>
     </cfcase>
 
     <cfcase value="mail">
@@ -263,6 +331,27 @@ ai = o.get("ai", {});
     </cfcase>
 
     <cfcase value="code">
+      <cfset gt = app.seo.googleTag()>
+      <cfset gtRaw = o.get("code.googleTag", {})>
+      <h2>Google tag</h2>
+      <p class="muted">Google Ads, Analytics or Tag Manager, at the top of every public page. With DotCF's Google tag gateway (DotCF, Sites, this site, Proxied paths, Google tag gateway), enter the same measurement path: the tag then loads and measures through this site's own address.</p>
+      <div class="grid-2">
+        #ui.field("Tag or container ID", ui.input("gtagId", gt.id, { class: "mono", placeholder: "AW-123456789, G-XXXXXXX or GTM-XXXXXXX", spellcheck: "false" }), "", "f-gtagId")#
+        #ui.field("Measurement path", ui.input("gtagPath", gt.path, { class: "mono", placeholder: "/metrics/", spellcheck: "false" }), "The tag's path in DotCF's gateway. Empty: it loads from www.googletagmanager.com.", "f-gtagPath")#
+      </div>
+      <div class="grid-2">
+        #ui.field("Also set up", ui.input("gtagAlso", gtRaw.also ?: "", { class: "mono", placeholder: "G-XXXXXXX", spellcheck: "false" }), "More Google tag IDs the same tag configures, such as Analytics next to Ads (comma between them). Not for Tag Manager.", "f-gtagAlso")#
+        #ui.field("Loads", ui.select("gtagLoad", [{ value: "now", label: "With the page (Google's way)" }, { value: "interaction", label: "On the visitor's first tap, scroll or key (faster pages)" }], gt.load), "Either way gtag() works at once; after a form is sent it loads right away, so the conversion is measured.", "f-gtagLoad")#
+      </div>
+      #ui.field("Call click conversion", ui.input("gtagCall", gt.call, { class: "mono", placeholder: "AW-123456789/AbC-D_efG", spellcheck: "false" }), "From Google Ads, the conversion action for clicks on your phone number: its send_to (the tag ID, a slash, the label). Every tap or click on a phone link then counts as a conversion. With an Analytics ID, Analytics also gets a click_to_call event either way.", "f-gtagCall")#
+      <cfif len(gt.id)>
+        <cfif reFindNoCase("googletagmanager\.com/(gtag/js|gtm\.js)|gtag\(\s*'config'", o.get("code.head", "") & o.get("code.footer", ""))>
+          #ui.notice("The code below also loads or configures a Google tag. Take that part out, or the tag runs twice.", "warn")#
+        </cfif>
+        <cfif len(gt.path)><p class="muted small">Check the gateway in a browser: <a href="#ui.attr(app.siteUrl() & gt.path)#healthy" target="_blank" rel="noopener">#ui.e(gt.path)#healthy</a> reads ok.</p></cfif>
+        <details><summary class="small">What the pages get</summary><pre class="mono small">#ui.e(app.seo.googleTagSnippet())#</pre></details>
+      </cfif>
+      <h2>Your own code</h2>
       <p class="muted">Tags for every public page, as you write them: analytics, ads conversion tags, site verification, a chat widget. Only administrators see this; check what you paste here.</p>
       #ui.field("In the head", ui.textarea("headCode", o.get("code.head", ""), { rows: 8, class: "mono", spellcheck: "false" }), "Before &lt;/head&gt;.", "f-headCode")#
       #ui.field("Before the end of the page", ui.textarea("footerCode", o.get("code.footer", ""), { rows: 8, class: "mono", spellcheck: "false" }), "Before &lt;/body&gt; (chat widgets, conversion events).", "f-footerCode")#

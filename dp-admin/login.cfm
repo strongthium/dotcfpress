@@ -46,6 +46,7 @@ if (cgi.request_method == "POST") {
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex">
 <title>Sign in · #ui.e(app.options.get("site.title"))#</title><link rel="icon" href="#app.asset('dp-admin/assets/favicon.svg')#" type="image/svg+xml"><link rel="stylesheet" href="#app.asset('dp-admin/assets/admin.css')#"></head>
 <body class="center-page">
+<script>try { localStorage.removeItem('dp-editor'); } catch (e) {}</script>
 <main class="center-card">
   <p class="logo"><span class="logo-mark" aria-hidden="true"></span> #ui.e(app.options.get("site.title"))#</p>
   <cfif structIsEmpty(pending)>

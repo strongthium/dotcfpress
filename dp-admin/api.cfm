@@ -26,7 +26,8 @@ try {
     switch (action) {
         case "media.list":
             ui.require("media");
-            r = app.media.list({ page: val(url.page ?: 1), perPage: 48, search: url.q ?: "", tag: url.tag ?: "", imagesOnly: (url.images ?: "") == "1", unused: (url.unused ?: "") == "1" });
+            // perPage: the grids ask for five rows of what fits across them (scrollGrid in admin.js).
+            r = app.media.list({ page: val(url.page ?: 1), perPage: min(200, max(1, val(url.perPage ?: 48))), search: url.q ?: "", tag: url.tag ?: "", imagesOnly: (url.images ?: "") == "1", unused: (url.unused ?: "") == "1" });
             out = { items: arrayMap(r.items, function(m) { return mediaJson(m); }), total: r.total, pages: r.pages };
             break;
         case "media.uses":
@@ -90,6 +91,11 @@ try {
         case "ai.test":
             ui.require("settings");
             out = app.llm.test();
+            break;
+        case "ai.models":
+            // The Claude models a key can use (Settings, AI): with body.key, a key typed but not saved yet.
+            ui.require("settings");
+            out = { models: app.llm.fetchAnthropicModels(trim(body.key ?: "")) };
             break;
         case "mail.test":
             ui.require("settings");

@@ -217,8 +217,12 @@
       label: 'Testimonials', icon: '❝', group: 'Site content', defaults: { layout: 'slider', category: '', count: 10, columns: 1, autoplay: 7 },
       fields: [f.seg('layout', 'Layout', [['slider', 'Slider'], ['grid', 'Grid'], ['list', 'List']]), f.range('columns', 'Side by side', 1, 4, 1, ''),
         f.sel('category', 'From', [['', 'Every testimonial']].concat((config.testimonialCategories || []).map(c => [c.slug, c.name]))),
+        f.sel('service', 'About', [['', 'Any service']].concat((config.services || []).map(p => [String(p.id), p.title])), { help: 'Only the testimonials whose Service is this page.' }),
         f.range('count', 'Most testimonials', 1, 50, 1, ''), f.range('autoplay', 'Next slide after', 0, 20, 1, ' s', { showIf: s => s.layout === 'slider', help: '0: only with the arrows.' })],
-      render: s => `<div class="dpb-dynamic"><strong>Testimonials · ${esc(s.layout)}</strong><span>Up to ${Number(s.count)} from Testimonials${s.category ? ' (' + esc(s.category) + ')' : ''}, ${Number(s.columns)} side by side</span></div>`,
+      render: s => {
+        const svc = (config.services || []).find(p => String(p.id) === String(s.service || ''));
+        return `<div class="dpb-dynamic"><strong>Testimonials · ${esc(s.layout)}</strong><span>Up to ${Number(s.count)} from Testimonials${s.category ? ' (' + esc(s.category) + ')' : ''}${svc ? ' about ' + esc(svc.title) : ''}, ${Number(s.columns)} side by side</span></div>`;
+      },
     },
     slider: {
       label: 'Hero slider', icon: '◫', group: 'Media', defaults: { items: [{ title: 'Kitchens made to be lived in', text: 'Design, build and install, from one team.', buttonText: 'Book a consultation', url: '/contact/', mediaId: 0 }], height: 'l', align: 'center', overlay: 35, autoplay: 6, firstIsH1: false },

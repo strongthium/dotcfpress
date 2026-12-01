@@ -1,5 +1,6 @@
 <!---
-  A project profile: title band, cover photo with the key facts, the story beside a booking card, the photo gallery
+  A project profile: title band, the photo gallery (opens in a viewer; the cover photo when there's no gallery), the
+  story beside a card with the project's details and booking, the photo gallery
   (opens in a viewer), before and after (when the project has both photos), previous and next, and more projects.
 --->
 <cfscript>
@@ -35,21 +36,46 @@ spTo = function(u) { u = trim(u); return reFindNoCase("^(https?:|mailto:|tel:)",
 <article class="project-profile" aria-labelledby="page-title">
   #dp.partial("page-head", { title: dp.title(), eyebrow: spEyebrow, intro: spSub, trail: spTrail, class: "project-head" })#
 
-  <cfif dp.hasFeaturedImage() or arrayLen(spFields)>
-  <div class="container project-cover">
-    <cfif dp.hasFeaturedImage()><figure>#dp.featuredImage(spPost, { sizes: "(max-width: 1180px) 100vw, 1116px", eager: true })#</figure></cfif>
-    <cfif arrayLen(spFields) or not isNull(variables.spCat)>
-    <dl class="facts"<cfif not dp.hasFeaturedImage()> style="margin-top:0"</cfif>>
-      <cfif not isNull(variables.spCat)><div><dt>Project</dt><dd>#dp.e(spCat.name)#</dd></div></cfif>
-      <cfloop array="#spFields#" item="spF"><div><dt>#spF.label#</dt><dd>#spF.value#</dd></div></cfloop>
-    </dl>
-    </cfif>
-  </div>
+  <cfif arrayLen(spImages)>
+  <section class="container project-gallery" aria-labelledby="gallery-title">
+    <h2 id="gallery-title" class="visually-hidden">Project gallery</h2>
+    <ul class="gallery">
+      <cfloop from="1" to="#arrayLen(spImages)#" index="spI">
+        <cfset spImg = spImages[spI]>
+        <li<cfif spI gt spVisible> hidden</cfif>>
+          <button class="gallery__btn" type="button" data-full="#dp.imageUrl(spImg, 1600)#" data-caption="#dp.attr(len(spImg.caption ?: '') ? spImg.caption : '')#">
+            <span class="visually-hidden">View larger: </span>
+            #dp.image(spImg, { alt: len(spImg.alt ?: "") ? spImg.alt : "Photo " & spI & " of " & dp.title(), eager: spI eq 1, sizes: spI eq 1 ? "(max-width: 599px) 100vw, 560px" : "(max-width: 599px) 50vw, 280px" })#
+            <cfif spExtra and spI eq spVisible><span class="gallery__more" aria-hidden="true">+#spExtra# more</span></cfif>
+          </button>
+        </li>
+      </cfloop>
+    </ul>
+    <p class="project-gallery__note">#arrayLen(spImages)# photos. Select one to view it full size.</p>
+    <dialog class="lightbox" aria-label="Photo viewer">
+      <figure>
+        <img src="data:," alt="">
+        <figcaption><span class="lightbox__caption"></span><span class="lightbox__count"></span></figcaption>
+      </figure>
+      <button class="lightbox__btn lightbox__prev" type="button" aria-label="Previous photo">#spIcon("prev")#</button>
+      <button class="lightbox__btn lightbox__next" type="button" aria-label="Next photo">#spIcon("next")#</button>
+      <button class="lightbox__btn lightbox__close" type="button" aria-label="Close the photo viewer">#spIcon("close")#</button>
+    </dialog>
+  </section>
+  <cfelseif dp.hasFeaturedImage()>
+  <div class="container project-cover"><figure>#dp.featuredImage(spPost, { sizes: "(max-width: 1180px) 100vw, 1116px", eager: true })#</figure></div>
   </cfif>
 
   <div class="container project-body">
     <div class="prose entry">#dp.content()#</div>
     <aside class="specs-card" aria-labelledby="specs-title">
+      <cfif arrayLen(spFields) or not isNull(variables.spCat)>
+      <h2>Project details</h2>
+      <dl class="specs">
+        <cfif not isNull(variables.spCat)><div><dt>Project</dt><dd>#dp.e(spCat.name)#</dd></div></cfif>
+        <cfloop array="#spFields#" item="spF"><div><dt>#spF.label#</dt><dd>#spF.value#</dd></div></cfloop>
+      </dl>
+      </cfif>
       <h2 id="specs-title">Like this project?</h2>
       <p class="specs-card__note">Planning something similar? We design, build and install every project ourselves.</p>
       <a class="btn btn--dark" href="#spTo(dp.setting('heroButtonUrl'))#">#dp.e(dp.setting("heroButton"))#</a>
@@ -63,38 +89,6 @@ spTo = function(u) { u = trim(u); return reFindNoCase("^(https?:|mailto:|tel:)",
     <h2 id="project-tags-title">More projects like this</h2>
     <ul class="tag-list"><cfloop array="#spTags#" item="spT"><li><a href="#spApp.router.termUrl(spT)#">#dp.e(spT.name)#</a></li></cfloop></ul>
   </nav>
-  </cfif>
-
-  <cfif arrayLen(spImages)>
-  <section class="section section--alt" aria-labelledby="gallery-title">
-    <div class="container">
-      <header class="section-head">
-        <h2 id="gallery-title">Project Gallery</h2>
-        <p>#arrayLen(spImages)# photos. Select one to view it full size.</p>
-      </header>
-      <ul class="gallery">
-        <cfloop from="1" to="#arrayLen(spImages)#" index="spI">
-          <cfset spImg = spImages[spI]>
-          <li<cfif spI gt spVisible> hidden</cfif>>
-            <button class="gallery__btn" type="button" data-full="#dp.imageUrl(spImg, 1600)#" data-caption="#dp.attr(len(spImg.caption ?: '') ? spImg.caption : '')#">
-              <span class="visually-hidden">View larger: </span>
-              #dp.image(spImg, { alt: len(spImg.alt ?: "") ? spImg.alt : "Photo " & spI & " of " & dp.title(), sizes: spI eq 1 ? "(max-width: 599px) 100vw, 560px" : "(max-width: 599px) 50vw, 280px" })#
-              <cfif spExtra and spI eq spVisible><span class="gallery__more" aria-hidden="true">+#spExtra# more</span></cfif>
-            </button>
-          </li>
-        </cfloop>
-      </ul>
-    </div>
-    <dialog class="lightbox" aria-label="Photo viewer">
-      <figure>
-        <img src="data:," alt="">
-        <figcaption><span class="lightbox__caption"></span><span class="lightbox__count"></span></figcaption>
-      </figure>
-      <button class="lightbox__btn lightbox__prev" type="button" aria-label="Previous photo">#spIcon("prev")#</button>
-      <button class="lightbox__btn lightbox__next" type="button" aria-label="Next photo">#spIcon("next")#</button>
-      <button class="lightbox__btn lightbox__close" type="button" aria-label="Close the photo viewer">#spIcon("close")#</button>
-    </dialog>
-  </section>
   </cfif>
 
   <cfif not isNull(variables.spBefore) and not isNull(variables.spAfter)>

@@ -6,12 +6,15 @@ ptTrail = [ { name: isNull(variables.ptPortfolio) ? "Portfolio" : dp.title(ptPor
             { name: dp.e(ptTerm.name), url: "" } ];
 // Tags with projects, this one marked: every tag page links to the others.
 ptTags = arrayFilter(dp.app().content.listTerms("portfolio-tag", true), function(t) { return t.post_count > 0; });
+// A page of 12 projects at a time: /<address>/page/2/ and on.
+pfBox = dp.app().elements.portfolioPaged({ tag: ptTerm.slug, filter: "yes", type: "standard", columns: 3, count: 500, show: 12, ratio: "landscape", details: "category", order: "menu", page: dp.pageNumber(), base: dp.pageBase() });
+dp.paging(pfBox.pages);
 </cfscript>
 <cfoutput>
 #dp.partial("page-head", { title: dp.archiveTitle(), eyebrow: "Portfolio", intro: ptTerm.description, trail: ptTrail })#
 <section class="section sr-portfolio" aria-label="Projects">
   <div class="container">
-    #dp.app().elements.scPortfolio({ tag: ptTerm.slug, filter: "yes", type: "standard", columns: 3, count: 500, show: 12, more: "yes", ratio: "landscape", details: "category", order: "menu" })#
+    #pfBox.html#
   </div>
 </section>
 <cfif arrayLen(ptTags) gt 1>

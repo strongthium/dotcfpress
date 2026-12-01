@@ -6,7 +6,9 @@
 bgApp = dp.app();
 bgPer = val(dp.setting("blogPerPage"));
 if (bgPer lt 3 or bgPer gt 48) bgPer = 12;
-bgPage = max(1, int(val(url.pg ?: 1)));
+// Old addresses (/blog/?pg=3) move to /blog/page/3/.
+if (structKeyExists(url, "pg")) location(dp.pageUrl(max(1, int(val(url.pg)))), false, 301);
+bgPage = dp.pageNumber();
 bgTypes = dp.setting("blogProjects") == true ? "post,portfolio" : "post";
 bgExclude = [0];
 bgFeedback = bgApp.content.getTerm("category", trim(dp.setting("feedbackCategory")));
@@ -16,19 +18,18 @@ bgWhere = " FROM {posts} p WHERE p.type IN (:types) AND p.status = 'published' A
 bgParams = { types: { value: bgTypes, list: true }, now: bgApp.util.dbDate(), ex: { value: arrayToList(bgExclude), list: true, cfsqltype: "integer" } };
 bgTotal = val(bgApp.db.scalar("SELECT COUNT(*)" & bgWhere, bgParams, 0));
 bgPages = max(1, ceiling(bgTotal / bgPer));
-bgPage = min(bgPage, bgPages);
+dp.paging(bgPages);
 bgParams.n = { value: bgPer, cfsqltype: "integer" };
 bgParams.o = { value: (bgPage - 1) * bgPer, cfsqltype: "integer" };
 bgItems = bgTotal ? bgApp.db.rows("SELECT p.*" & bgWhere & " ORDER BY p.published_at DESC, p.id DESC LIMIT :n OFFSET :o", bgParams) : [];
 bgApp.content.prime(bgItems);
 bgApp.media.preload(arrayMap(bgItems, function(x) { return val(x.featured_media_id); }));
-bgBase = dp.permalink();
-bgPageUrl = function(n) { return n == 1 ? bgBase : bgBase & "?pg=" & n; };
+bgPageUrl = function(n) { return dp.pageUrl(n); };
 </cfscript>
 <cfoutput>
 <article aria-labelledby="page-title">
   #dp.partial("page-head", { title: dp.title(), intro: dp.post().excerpt })#
-  <cfif len(trim(dp.post().content))><div class="entry-builder entry-builder--padded">#dp.content()#</div></cfif>
+  <cfif dp.hasContent()><div class="entry-builder entry-builder--padded">#dp.content()#</div></cfif>
   <section class="section section--alt" aria-label="Articles and projects">
     <div class="container">
       <cfif arrayLen(bgItems)>

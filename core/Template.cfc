@@ -31,6 +31,28 @@ component {
         return local.body;
     }
 
+    /** Page n of what is shown: its own address for 1, then <address>/page/n/ (a page, a category, a type's listing). */
+    public string function pageUrl(required numeric n) { return variables.app.router.paged(pageBase(), arguments.n); }
+
+    /** The address of page 1 of what is shown. */
+    public string function pageBase() {
+        if (type() == "page") return variables.app.router.postUrl(variables.ctx.post);
+        return variables.ctx.pagination.base ?: "/";
+    }
+
+    /** The listing page asked for (/blog/page/3/ is 3). */
+    public numeric function pageNumber() { return max(1, int(variables.ctx.route.page ?: 1)); }
+
+    /**
+     * A template that lists things over pages of its own size (/blog/page/2/, /gallery/page/2/) says so, with how
+     * many pages there are. Each page then has "Page n" in its title, its own canonical and prev/next links. Past the
+     * last page is not found; so is /<page>/page/n/ for a page whose template doesn't call this.
+     */
+    public void function paging(required numeric pages) {
+        var base = pageBase();
+        structAppend(variables.ctx.pagination, { page: pageNumber(), pages: max(1, int(arguments.pages)), base: base, paged: true }, true);
+    }
+
     /** The template's output, for layout.cfm. */
     public string function body() { return variables.bodyHtml; }
 
@@ -115,13 +137,46 @@ component {
             & chr(10) & '<script src="#variables.app.asset("core/assets/blocks.js")#" defer></script>';
         // Settings, Code: the site's own tags (analytics, verification, chat), as the administrator wrote them.
         var own = variables.app.options.get("code.head", "");
-        return variables.app.seo.headTags(variables.ctx) & blocks & chr(10) & variables.app.hooks.capture("head", { ctx: variables.ctx, dp: this }) & (len(own) ? chr(10) & own : "");
+        // The Google tag (Settings, Code) comes first, as Google asks: at the top of <head>.
+        var gtag = variables.app.seo.googleTagSnippet();
+        return (len(gtag) ? gtag & chr(10) : "") & variables.app.seo.headTags(variables.ctx) & blocks & chr(10) & editMeta() & chr(10) & variables.app.hooks.capture("head", { ctx: variables.ctx, dp: this }) & (len(own) ? chr(10) & own : "");
+    }
+
+    /**
+     * Where this page is edited in the administration, for the edit button blocks.js shows to whoever is signed in there
+     * on this browser: <meta name="dp-edit" content="edit address, or empty" data-admin="/dp-admin/" data-label="Edit page">.
+     * Every visitor gets the same tag, so pages stay cacheable; the button appears only where the administration left its mark.
+     */
+    private string function editMeta() {
+        var app = variables.app;
+        var r = variables.ctx.route ?: {};
+        var rt = r.type ?: "";
+        var admin = reReplace(app.siteUrl(), "^https?://[^/]+", "") & "/dp-admin/";
+        var href = "";
+        var label = "";
+        if (isStruct(variables.ctx.post ?: "")) {
+            var p = variables.ctx.post;
+            href = "edit.cfm?id=" & p.id;
+            label = "Edit " & lCase(app.types.get(p.type).singular ?: "page");
+        } else if (listFind("category,tag,taxonomy", rt) && isStruct(r.term ?: "")) {
+            var tax = rt == "taxonomy" ? r.taxonomy : rt;
+            href = "terms.cfm?tax=" & encodeForURL(tax) & "&edit=" & r.term.id;
+            label = "Edit " & lCase(app.types.taxonomy(tax).singular ?: "term");
+        } else if (rt == "author" && isStruct(r.author ?: "")) {
+            href = "user-edit.cfm?id=" & r.author.id;
+            label = "Edit author";
+        } else if (rt == "typeArchive" && len(r.postType ?: "")) {
+            href = "posts.cfm?type=" & encodeForURL(r.postType);
+            label = app.types.get(r.postType).label ?: "Edit";
+        }
+        return '<meta name="dp-edit" content="#attr(len(href) ? admin & href : "")#" data-admin="#attr(admin)#" data-label="#attr(label)#">';
     }
 
     /** What plugins and the theme add before </body> (the footer action). */
     public string function footer() {
         var own = variables.app.options.get("code.footer", "");
-        return variables.app.hooks.capture("footer", { ctx: variables.ctx, dp: this }) & (len(own) ? chr(10) & own : "");
+        var noscript = variables.app.seo.googleTagNoscript();
+        return (len(noscript) ? noscript & chr(10) : "") & variables.app.hooks.capture("footer", { ctx: variables.ctx, dp: this }) & (len(own) ? chr(10) & own : "");
     }
 
     public string function bodyClass(string extra = "") {
@@ -255,6 +310,13 @@ component {
     }
 
     public any function term() { return variables.ctx.term ?: javacast("null", ""); }
+
+    /** Whether the post has text or media to show: not only empty paragraphs, line breaks or comments left by a paste. */
+    public boolean function hasContent(any p) {
+        var html = toString(postOf(arguments).content ?: "");
+        if (reFindNoCase("<(img|picture|video|iframe|svg|form|object|embed|audio)\b", html)) return true;
+        return len(trim(replace(variables.app.util.stripHtml(reReplace(html, "<!--.*?-->", "", "all")), chr(160), "", "all"))) > 0;
+    }
 
     public boolean function hasFeaturedImage(any p) { return val(postOf(arguments).featured_media_id) > 0 && !isNull(variables.app.media.get(val(postOf(arguments).featured_media_id))); }
 

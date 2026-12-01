@@ -108,6 +108,10 @@ component {
         var r = arguments.route;
         var list = {};
         switch (r.type) {
+            case "comingSoon":
+                // Only what the visitor may see of it: never ctx.post, so nothing of the draft reaches the page or its tags.
+                ctx.upcoming = { title: r.upcoming.title, type: r.upcoming.type };
+                break;
             case "single":
             case "page":
                 ctx.post = r.post;
@@ -149,8 +153,8 @@ component {
             ctx.posts = list.items;
             ctx.pagination.total = list.total;
             ctx.pagination.pages = list.pages;
-            // Past the last page of a listing: nothing here.
-            if (r.page > 1 && r.page > list.pages) ctx.route = { type: "notfound", page: 1, path: r.path };
+            // Past the last page of a listing: nothing here (decided in render, as a template may page by its own size).
+            if (r.page > 1 && r.page > list.pages) ctx.pastLast = true;
         }
         return ctx;
     }
@@ -159,13 +163,24 @@ component {
         var app = variables.app;
         if (structKeyExists(request, "dpForceStatus")) arguments.status = request.dpForceStatus;
         if (!structKeyExists(arguments.ctx, "posts")) arguments.ctx = build(arguments.ctx.route);
+        var html = app.themes.render(arguments.ctx);
+        var r = arguments.ctx.route;
+        var paged = arguments.ctx.pagination.paged ?: false;
+        // Past the last page: of the template's own pages (dp.paging), else of the listing; a page that doesn't page has one.
+        var past = paged ? r.page > arguments.ctx.pagination.pages : (r.type == "page" || (arguments.ctx.pastLast ?: false));
+        if (r.page > 1 && past) {
+            render({ route: { type: "notfound", page: 1, path: r.path } }, 404);
+            return;
+        }
         cfheader(statuscode = arguments.status);
         cfcontent(type = "text/html; charset=utf-8", reset = true);
+        // Coming soon: not kept by caches, so the article shows as soon as it is published.
+        if (r.type == "comingSoon") cfheader(name = "Cache-Control", value = "no-cache, max-age=0");
         if (arguments.status == 200) {
             var links = app.seo.linkHeader();
             if (len(links)) cfheader(name = "Link", value = links);
         }
-        writeOutput(app.themes.render(arguments.ctx));
+        writeOutput(html);
     }
 
     public void function renderError(required numeric status, struct failure = {}) {

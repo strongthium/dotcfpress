@@ -248,9 +248,9 @@ body .dpb-section .dpb-code { margin: 0; border: 0; }
 .dp-pf-gap-large { --dp-gap: 3rem; }
 .dp-pf-heading { text-align: center; }
 .dp-pf-filter { display: flex; flex-wrap: wrap; justify-content: center; gap: .35rem 1.6rem; margin: 0 0 2.25rem; }
-.dp-pf-filter button { border: 0; border-bottom: 2px solid transparent; border-radius: 0; background: none; min-height: 0; padding: .3rem 0; color: inherit; font: inherit; font-size: .8rem; font-weight: 600; letter-spacing: .14em; text-transform: uppercase; cursor: pointer; opacity: .7; }
-.dp-pf-filter button:hover { opacity: 1; background: none; color: inherit; }
-.dp-pf-filter button[aria-pressed="true"] { opacity: 1; border-bottom-color: var(--accent, #3b5bdb); }
+.dp-pf-filter button, .dp-pf-filter a { display: inline-block; text-decoration: none; border: 0; border-bottom: 2px solid transparent; border-radius: 0; background: none; min-height: 0; padding: .3rem 0; color: inherit; font: inherit; font-size: .8rem; font-weight: 600; letter-spacing: .14em; text-transform: uppercase; cursor: pointer; opacity: .7; }
+.dp-pf-filter button:hover, .dp-pf-filter a:hover { opacity: 1; background: none; color: inherit; }
+.dp-pf-filter button[aria-pressed="true"], .dp-pf-filter a[aria-current] { opacity: 1; border-bottom-color: var(--accent, #3b5bdb); }
 .dp-pf-grid { display: grid; grid-template-columns: repeat(var(--dp-cols, 3), minmax(0, 1fr)); gap: calc(var(--dp-gap) * 1.2) var(--dp-gap); }
 @media (max-width: 64rem) { .dp-pf-grid { grid-template-columns: repeat(min(var(--dp-cols, 3), 3), minmax(0, 1fr)); } }
 @media (max-width: 48rem) { .dp-pf-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
@@ -295,7 +295,8 @@ body .dpb-section .dpb-code { margin: 0; border: 0; }
 @media (max-width: 30rem) { .dp-pf-featured .dp-pf-item:first-child { grid-column: auto; grid-row: auto; } }
 .dp-pf-carousel .dp-slides { --dp-slide-gap: var(--dp-gap); }
 .dp-pf-more { margin-top: 2.5rem; text-align: center; }
-.dp-pf-more[hidden] { display: none; }
+.dp-pf-more[hidden], .dp-pf-pages[hidden] { display: none; }
+.dp-pf-more [aria-busy="true"] { opacity: .6; pointer-events: none; }
 
 /* ---------------------------------------------------------------- testimonials */
 .dp-t-heading { text-align: center; }
@@ -497,3 +498,12 @@ body .dpb-hero .dpb-buttons .dpb-btn-outline:hover { background: rgb(255 255 255
 @media (max-width: 47.99rem) {
   .dpb-overlap-s, .dpb-overlap-m, .dpb-overlap-l { margin-top: 0 !important; }
 }
+
+/* The edit button for whoever is signed in to the administration (blocks.js). */
+.dp-editbar { position: fixed; left: 16px; bottom: 16px; z-index: 2147483000; display: flex; align-items: center; gap: 2px; padding: 4px; border-radius: 999px; background: #1d2327; box-shadow: 0 6px 24px rgba(0,0,0,.28); font: 600 14px/1.2 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; letter-spacing: 0; text-transform: none; }
+.dp-editbar a, .dp-editbar button { display: inline-flex; align-items: center; min-height: 36px; padding: 0 14px; border: 0; border-radius: 999px; background: none; color: #f0f0f1; font: inherit; text-decoration: none; cursor: pointer; }
+.dp-editbar a:hover, .dp-editbar button:hover, .dp-editbar a:focus-visible, .dp-editbar button:focus-visible { background: rgba(255,255,255,.12); color: #fff; outline: none; }
+.dp-editbar .dp-editbar__edit { background: #2271b1; color: #fff; }
+.dp-editbar .dp-editbar__edit:hover, .dp-editbar .dp-editbar__edit:focus-visible { background: #135e96; }
+.dp-editbar button { padding: 0 12px; font-size: 18px; color: #a7aaad; }
+@media print { .dp-editbar { display: none !important; } }

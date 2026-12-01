@@ -14,7 +14,7 @@ tsShort = arrayFilter(tsApp.content.listPosts({ type: "testimonial", perPage: 20
 <cfoutput>
 <article aria-labelledby="page-title">
   #dp.partial("page-head", { title: dp.title(), intro: dp.post().excerpt })#
-  <cfif len(trim(dp.post().content))><div class="entry-builder entry-builder--padded">#dp.content()#</div></cfif>
+  <cfif dp.hasContent()><div class="entry-builder entry-builder--padded">#dp.content()#</div></cfif>
   <section class="section section--alt" aria-label="Client reviews">
     <div class="container">
       <div class="quote-grid">

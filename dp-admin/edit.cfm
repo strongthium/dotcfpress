@@ -10,7 +10,7 @@ ui.require(type == "page" ? "pages" : "posts");
 if (!isNull(variables.post) && !ui.can("pages") && post.author_id != me.id) ui.require("pages");
 errors = [];
 // The fields a type's panels send (meta_<key>); everything else in the item's meta is kept as it was.
-metaKeys = "format,quoteAuthor,linkUrl,videoUrl,gallery,fields,layout,subtitle,role,company,rating,backTo";
+metaKeys = "format,quoteAuthor,linkUrl,videoUrl,gallery,fields,layout,subtitle,role,company,rating,service,backTo";
 
 if (cgi.request_method == "POST") {
     input = {
@@ -37,6 +37,8 @@ if (cgi.request_method == "POST") {
         }
         else if (k == "rating") v = min(5, max(0, val(v)));
         else if (k == "backTo") v = val(v);
+        // Service: the pages ticked (a hidden empty field comes first, so none ticked clears it).
+        else if (k == "service") v = arrayMap(arrayFilter(listToArray(v), function(x) { return val(x) > 0; }), function(x) { return int(val(x)); });
         else v = trim(v);
         meta[k] = v;
     }
@@ -75,6 +77,7 @@ builderConfig = app.util.js({
     categories: arrayMap(app.content.listTerms("category"), function(c) { return { slug: c.slug, name: c.name }; }),
     portfolioCategories: arrayMap(app.content.termTree("portfolio-category"), function(c) { return { slug: c.slug, name: repeatString("— ", c.depth) & c.name }; }),
     testimonialCategories: arrayMap(app.content.listTerms("testimonial-category"), function(c) { return { slug: c.slug, name: c.name }; }),
+    services: arrayMap(app.content.listPosts({ type: "page", status: "published", perPage: 500, order: "p.title" }).items, function(p) { return { id: p.id, title: p.title }; }),
     pages: arrayMap(app.content.listPosts({ type: "public", perPage: 400, order: "p.type, p.title" }).items, function(p) { return { title: p.title, url: app.router.postPath(p) }; })
 });
 extraHead = '<link rel="stylesheet" href="#app.asset("core/assets/blocks.css")#"><link rel="stylesheet" href="#app.asset("dp-admin/assets/builder.css")#"><script src="#app.asset("dp-admin/assets/builder.js")#" defer></script>';
@@ -93,7 +96,7 @@ format = meta.format ?: "standard";
   #ui.csrfField()#
   <input type="hidden" name="id" value="#post.id#">
   <input type="hidden" name="editor" value="#editorMode#" data-editor-mode>
-  <textarea name="blocks" hidden data-blocks>#ui.e(post.blocks ?: "")#</textarea>
+  <textarea name="blocks" hidden data-blocks>#ui.e(len(post.blocks ?: "") ? app.blocks.forEditor(post.blocks) : "")#</textarea>
   <script type="application/json" data-builder-config>#builderConfig#</script>
   <div class="editor-layout">
     <div class="editor-main">
@@ -197,6 +200,9 @@ format = meta.format ?: "standard";
           #ui.field("Role or place", ui.input("meta_role", meta.role ?: "", { placeholder: "Homeowner, Anytown" }), "", "f-meta_role")#
           #ui.field("Company", ui.input("meta_company", meta.company ?: "", { placeholder: "ACME Co." }), "", "f-meta_company")#
           #ui.field("Rating", ui.select("meta_rating", [{ value: 0, label: "No rating" }, { value: 5, label: "★★★★★" }, { value: 4, label: "★★★★" }, { value: 3, label: "★★★" }, { value: 2, label: "★★" }, { value: 1, label: "★" }], val(meta.rating ?: 0)), "", "f-meta_rating")#
+          <cfset chosenServices = app.content.serviceIdsOf(meta.service ?: [])>
+          <cfsavecontent variable="serviceChecks"><input type="hidden" name="meta_service" value=""><div class="checklist" id="f-meta_service"><cfloop array="#app.content.listPosts({ type: 'page', status: 'published', perPage: 500, order: 'p.title' }).items#" item="pg"><label><input type="checkbox" name="meta_service" value="#pg.id#"<cfif arrayFind(chosenServices, pg.id)> checked</cfif>> #ui.e(pg.title)#</label></cfloop></div></cfsavecontent>
+          #ui.field("Services", serviceChecks, "The service pages this review is about. With a rating, it goes into the structured data (schema.org) as a review of each.", "")#
         </section>
       </cfif>
 

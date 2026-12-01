@@ -22,6 +22,7 @@ component extends="core.ThemeBase" {
         h.addShortcode("sr_areas", this, "scAreas");
         h.addShortcode("sr_icon", this, "scIcon");
         h.addFilter("body_class", this, "bodyClasses");
+        h.addFilter("shows_testimonials", this, "showsTestimonials");
         h.addAction("head", this, "headTags");
         h.addAction("template_redirect", this, "portfolioArchive");
     }
@@ -47,6 +48,14 @@ component extends="core.ThemeBase" {
         var post = arguments.ctx.post ?: "";
         if (isStruct(post) && (arguments.ctx.route.type ?: "") == "single") arrayAppend(arguments.value, "sr-kind-" & kindOf(post));
         return arguments.value;
+    }
+
+    /** The Testimonials page (theme setting, or a page on its template) lists every testimonial. */
+    public boolean function showsTestimonials(required boolean value, struct ctx = {}) {
+        if (arguments.value) return true;
+        var post = arguments.ctx.post ?: "";
+        if (!isStruct(post) || post.type != "page") return false;
+        return post.id == val(setting("testimonialsPage")) || (post.template ?: "") == "page-testimonials.cfm";
     }
 
     /** The fonts, loaded before the stylesheet asks for them. */

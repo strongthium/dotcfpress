@@ -38,7 +38,7 @@ for (ct in app.types.custom()) { arrayInsertAt(navItems, at, { id: "type-" & ct.
 <script src="#app.asset('dp-admin/assets/admin.js')#" defer></script>
 #extraHead#
 </head>
-<body>
+<body<cfif ui.can("pages")> data-dp-editor</cfif>>
 <div class="shell">
   <aside class="sidebar" id="sidebar">
     <a class="logo" href="index.cfm"><span class="logo-mark" aria-hidden="true"></span><span>#ui.e(app.options.get("site.title"))#</span></a>

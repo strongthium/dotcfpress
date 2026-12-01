@@ -123,6 +123,8 @@ component {
         var whereSql = arrayLen(where) ? " WHERE " & arrayToList(where, " AND ") : "";
         var order = len(o.order) ? o.order : (o.type == "page" ? "p.menu_order, p.title" : (listFind("portfolio,testimonial", o.type) ? "p.menu_order, p.published_at DESC, p.id DESC" : "p.published_at DESC, p.id DESC"));
         if (!reFindNoCase("^[a-z_., ]+$", order)) order = "p.published_at DESC";
+        // sort: a column of the administration's lists, in dir (asc or desc), in place of order.
+        if (len(o.sort ?: "")) order = sortOrder(o.sort, o.dir ?: "asc", order);
         var total = val(variables.app.db.scalar("SELECT COUNT(*) FROM {posts} p" & whereSql, params, 0));
         var perPage = max(1, val(o.perPage));
         var page = max(1, val(o.page));
@@ -131,6 +133,28 @@ component {
         var items = total == 0 ? [] : variables.app.db.rows("SELECT p.* FROM {posts} p" & whereSql & " ORDER BY " & order & " LIMIT :limit OFFSET :offset", params);
         prime(items);
         return { items: items, total: total, pages: max(1, ceiling(total / perPage)), page: page };
+    }
+
+    /**
+     * ORDER BY for a column of the administration's lists: title, status, reading, date or terms:<taxonomy> (the first
+     * of the item's terms; items without one come last). Anything else keeps fallback.
+     */
+    private string function sortOrder(required string key, string dir = "asc", string fallback = "p.published_at DESC") {
+        var d = arguments.dir == "desc" ? "DESC" : "ASC";
+        var date = "COALESCE(NULLIF(p.published_at, ''), p.updated_at)";
+        switch (arguments.key) {
+            case "title": return "LOWER(p.title) #d#, p.id #d#";
+            // Drafts, published, scheduled, trash: as the list's badges read.
+            case "status": return "CASE WHEN p.status = 'draft' THEN 1 WHEN p.status = 'published' AND p.published_at > '#variables.app.util.dbDate()#' THEN 3 WHEN p.status = 'published' THEN 2 ELSE 4 END #d#, #date# DESC";
+            case "reading": return "p.word_count #d#, LOWER(p.title)";
+            case "date": return "#date# #d#, p.id #d#";
+        }
+        var tax = listLen(arguments.key, ":") == 2 && listFirst(arguments.key, ":") == "terms" ? listLast(arguments.key, ":") : "";
+        if (reFind("^[a-z0-9_-]+$", tax)) {
+            var first = "(SELECT MIN(LOWER(t.name)) FROM {post_terms} pt JOIN {terms} t ON t.id = pt.term_id WHERE pt.post_id = p.id AND t.taxonomy = '#tax#')";
+            return "#first# IS NULL, #first# #d#, LOWER(p.title)";
+        }
+        return arguments.fallback;
     }
 
     public struct function counts(string type = "post") {
@@ -198,6 +222,9 @@ component {
         for (var n in ["author_id", "parent_id", "menu_order", "featured_media_id"]) if (structKeyExists(data, n)) data[n] = val(data[n]);
         if (structKeyExists(data, "title")) data.title = trim(data.title);
         // A page builder layout makes the content; an empty one (the classic editor) leaves it as written.
+        // The site's own links point at their canonical addresses (no /blog/<slug>, no redirect on the way).
+        if (structKeyExists(data, "content")) data.content = canonicalLinks(data.content);
+        if (structKeyExists(data, "blocks") && len(data.blocks)) data.blocks = canonicalLinks(isSimpleValue(data.blocks) ? data.blocks : serializeJSON(data.blocks), true);
         if (structKeyExists(data, "blocks")) {
             var layout = app.blocks.parse(data.blocks);
             if (isNull(local.layout)) data.blocks = "";
@@ -319,8 +346,9 @@ component {
     /**
      * Published posts and pages that need work, worst first: an SEO score under seoTarget, or a reading grade above
      * maxGrade (text written for readers older than the site's). {items: [{id, type, title, score, grade, level, reasons}], total}.
+     * Worst first, or sorted by title, seo or reading (dir asc or desc) with the lowest SEO score first among equals.
      */
-    public struct function needsAttention(numeric seoTarget = 70, numeric maxGrade = 10, numeric limit = 12) {
+    public struct function needsAttention(numeric seoTarget = 70, numeric maxGrade = 10, numeric limit = 12, string sort = "", string dir = "asc") {
         scoreMissing();
         var types = variables.app.types.publicKeys();
         var rows = variables.app.db.rows("SELECT id, type, title, slug, seo_score, reading_grade, reading_level, word_count, updated_at FROM {posts}
@@ -340,7 +368,21 @@ component {
                 // Worst first: the score's shortfall plus how far the grade is over.
                 weight: (lowSeo ? arguments.seoTarget - r.seo_score : 0) + (hard ? (grade - arguments.maxGrade) * 5 : 0) });
         }
-        arraySort(out, function(a, b) { return a.weight == b.weight ? 0 : (a.weight > b.weight ? -1 : 1); });
+        var key = listFind("title,seo,reading", arguments.sort) ? arguments.sort : "";
+        var sign = arguments.dir == "desc" ? -1 : 1;
+        arraySort(out, function(a, b) {
+            var c = 0;
+            switch (key) {
+                case "title": c = sign * compareNoCase(a.title, b.title); break;
+                case "seo": c = sign * sgn(a.score - b.score); break;
+                case "reading": c = sign * sgn(a.grade - b.grade); break;
+                default: c = sgn(b.weight - a.weight);
+            }
+            // Then the worst SEO score first, whichever way the column runs.
+            if (c == 0 && key != "seo") c = sgn(a.score - b.score);
+            if (c == 0) c = compareNoCase(a.title, b.title);
+            return c;
+        });
         return { items: arrayLen(out) > arguments.limit ? arraySlice(out, 1, arguments.limit) : out, total: arrayLen(out) };
     }
 
@@ -387,6 +429,19 @@ component {
     public struct function meta(required struct post) {
         var m = variables.app.util.fromJson(arguments.post.meta ?: "", {});
         return isStruct(m) ? m : {};
+    }
+
+    /** The service pages a testimonial is about: meta.service holds one page id or several. */
+    public array function serviceIds(required struct post) { return serviceIdsOf(meta(arguments.post).service ?: []); }
+
+    /** Page ids from a meta.service value: one id, a list or an array. */
+    public array function serviceIdsOf(any value = []) {
+        var out = [];
+        for (var x in isArray(arguments.value) ? arguments.value : listToArray(toString(arguments.value))) {
+            var n = int(val(x));
+            if (n > 0 && !arrayFind(out, n)) arrayAppend(out, n);
+        }
+        return out;
     }
 
     /** The term and every term under it (for listings of a hierarchical taxonomy). */
@@ -524,6 +579,84 @@ component {
     public void function deleteTerm(required numeric id) {
         variables.app.db.query("DELETE FROM {post_terms} WHERE term_id = :id", { id: { value: arguments.id, cfsqltype: "integer" } });
         variables.app.db.delete("terms", arguments.id);
+    }
+
+    // ---------------------------------------------------------------- links
+
+    /**
+     * Published posts and pages (live now) whose text links to an address (/slug/), newest change first: {id, title,
+     * type, path (its own address), count (how many links)}. Linked as /slug/ or /slug, in the text or in a layout's
+     * JSON (where / is written \/).
+     */
+    public array function linkingTo(required string path, numeric excludeId = 0, numeric limit = 50) {
+        var app = variables.app;
+        var path = "/" & reReplace(arguments.path, "^/+|/+$", "", "all") & "/";
+        if (path == "//") return [];
+        var bare = left(path, len(path) - 1);
+        var rows = app.db.rows("SELECT * FROM {posts} WHERE status = 'published' AND published_at <= :now AND id <> :id"
+            & " AND (content LIKE :a OR content LIKE :b OR content LIKE :c OR blocks LIKE :a OR blocks LIKE :d)"
+            & " ORDER BY updated_at DESC LIMIT :n",
+            { now: app.util.dbDate(), id: { value: val(arguments.excludeId), cfsqltype: "integer" }, n: { value: max(1, int(arguments.limit)), cfsqltype: "integer" },
+              a: "%" & path & "%", b: "%" & bare & chr(34) & "%", c: "%" & bare & "'%", d: "%" & replace(path, "/", "\/", "all") & "%" });
+        // How many links: in the text (a builder page's text is made from its layout, so the layout only when there is no text).
+        var linkRe = "href=\\?[""'](https?://[^/""'\\]+)?" & reReplace(bare, "([.^$|?*+()\[\]{}\\-])", "\\\1", "all") & "/?(##[^""'\\]*)?\\?[""']";
+        return arrayMap(rows, function(r) {
+            var n = arrayLen(reMatchNoCase(linkRe, r.content));
+            if (!n && len(r.blocks)) n = arrayLen(reMatchNoCase(linkRe, replace(r.blocks, "\/", "/", "all")));
+            return { id: r.id, title: r.title, type: r.type, path: variables.app.router.postUrl(r), count: max(1, n) };
+        });
+    }
+
+    /**
+     * Drafts (and posts scheduled for later) that published pages already link to: their addresses show "coming soon"
+     * until they are published. [{post, path, linkedFrom}], the most linked first.
+     */
+    public array function linkedDrafts() {
+        var app = variables.app;
+        var out = [];
+        var rows = app.db.rows("SELECT * FROM {posts} WHERE status = 'draft' OR (status = 'published' AND published_at > :now)", { now: app.util.dbDate() });
+        for (var p in rows) {
+            if (!app.types.exists(p.type) || !app.types.get(p.type).public || !len(p.slug)) continue;
+            var path = app.router.postPath(p);
+            var from = linkingTo(path, p.id, 20);
+            if (arrayLen(from)) arrayAppend(out, { post: p, path: path, linkedFrom: from });
+        }
+        arraySort(out, function(a, b) { return arrayLen(b.linkedFrom) - arrayLen(a.linkedFrom); });
+        return out;
+    }
+
+    /**
+     * The site's own links in some HTML (or a builder layout's JSON) pointed at their canonical addresses (see
+     * Router.finalPath): href and src values, and in JSON the values that are a path. Links elsewhere are left alone.
+     */
+    public string function canonicalLinks(string text = "", boolean json = false) {
+        var out = arguments.text;
+        if (!len(out)) return out;
+        var host = reReplaceNoCase(variables.app.siteUrl(), "^https?://(www\.)?|/.*$", "", "all");
+        var own = "^(https?:)?//(www\.)?" & replace(host, ".", "\.", "all") & "(?=/|$)";
+        var found = {};
+        var re = createObject("java", "java.util.regex.Pattern").compile(
+            arguments.json ? "(?:(?:href|src)=\\?[""']|"":\s*"")([^""'\\\s<>]+)" : "(?:href|src)\s*=\s*[""']([^""'\s<>]+)",
+            2);
+        var m = re.matcher(out);
+        while (m.find()) found[m.group(1)] = true;
+        for (var u in found) {
+            var abs = reFindNoCase(own, u) > 0;
+            var path = abs ? reReplaceNoCase(u, own, "") : u;
+            if (abs && !len(path)) path = "/";
+            if (left(path, 1) != "/" || left(path, 2) == "//") continue;
+            var target = "";
+            try { target = variables.app.router.finalPath(path); } catch (any e) { target = ""; }
+            if (!len(target)) continue;
+            var fixed = abs ? variables.app.siteUrl() & target : target;
+            // Exactly that value, closed by its quote: /contact isn't touched inside /contact-us.
+            out = reReplace(out, "(href|src|"":)(\s*=?\s*\\?[""'])" & reEscape(u) & "(\\?[""'])", "\1\2" & replace(fixed, "\", "\\", "all") & "\3", "all");
+        }
+        return out;
+    }
+
+    private string function reEscape(required string s) {
+        return reReplace(arguments.s, "([\\.^$|?*+()\[\]{}])", "\\\1", "all");
     }
 
     // ---------------------------------------------------------------- redirects

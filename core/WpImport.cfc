@@ -745,8 +745,8 @@ component {
         }
         if (arrayLen(keep)) {
             var head = o.get("code.head", "");
-            var block = "<style>/* From the WordPress site */" & chr(10) & arrayToList(keep, chr(10)) & chr(10) & "</style>";
-            if (!find("/* From the WordPress site */", head)) o.update("code", { head: trim(head & chr(10) & block), footer: o.get("code.footer", "") });
+            var rules = arrayToList(keep, chr(10));
+            if (!find(rules, head)) o.update("code", { head: trim(head & chr(10) & "<style>" & chr(10) & rules & chr(10) & "</style>"), footer: o.get("code.footer", "") });
         }
 
         if (o.get("theme.active", "") == "classic" && (arguments.d.options.template ?: "") == "ratio") ratioToClassic(arguments.d, arguments.state, themeOpts, arguments.userId);

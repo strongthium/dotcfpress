@@ -8,6 +8,13 @@
 
   // ------------------------------------------------------------ basics
 
+  // The front end's edit button (blocks.js) shows while this mark lasts. Every page of the administration renews it
+  // for those who may edit pages, for as long as a sign-in lasts without a visit here (4 hours, Application.cfc).
+  try {
+    if (document.body.hasAttribute('data-dp-editor')) localStorage.setItem('dp-editor', String(Date.now() + 4 * 3600e3));
+    else localStorage.removeItem('dp-editor');
+  } catch (e) { /* no storage: no edit button */ }
+
   function toast(message, type = 'good') {
     const box = $('.toasts');
     if (!box) return;
@@ -59,6 +66,76 @@
     $('[data-busy-text]', f)?.removeAttribute('hidden');
   }));
 
+  // ------------------------------------------------------------ image grids that load as they scroll
+
+  // Images arrive in blocks of five rows: as many as fit across the grid (9rem tiles, .75rem apart, as the tiles view
+  // lays them out), times five. The next block loads when the end of the grid comes into view, in the page or in a
+  // dialog's scrolling box, or with the "Load more" button there (keyboard, older browsers). One per grid: called
+  // again for the same grid, it takes the new options. opts: fetch(page, perPage) → {items, total, pages},
+  // render(item) → element, empty() → text, after(items, page) once a block is in.
+  const GRID_ROWS = 5;
+  function scrollGrid(grid, options) {
+    if (grid.scrollGrid) { Object.assign(grid.scrollGrid.opts, options); return grid.scrollGrid; }
+    const opts = { ...options };
+    const more = document.createElement('div');
+    more.className = 'grid-more';
+    more.innerHTML = '<button type="button" class="btn small ghost">Load more</button><span class="muted small" aria-live="polite"></span>';
+    const btn = $('button', more), note = $('span', more);
+    let page = 0, pages = 0, perPage = 0, run = 0, busy = false;
+    const blockSize = () => {
+      const rem = parseFloat(getComputedStyle(document.documentElement).fontSize) || 16;
+      const width = grid.clientWidth;
+      const cols = width ? Math.max(1, Math.floor((width + .75 * rem) / (9.75 * rem))) : 6;
+      return Math.min(200, cols * GRID_ROWS);
+    };
+    const io = 'IntersectionObserver' in window
+      ? new IntersectionObserver(seen => { if (seen.some(x => x.isIntersecting)) next(); }, { rootMargin: '0px 0px 300px 0px' })
+      : null;
+    async function next() {
+      if (busy || (pages && page >= pages)) return;
+      busy = true;
+      const mine = run;
+      btn.disabled = true;
+      note.textContent = 'Loading…';
+      let data;
+      try { data = await opts.fetch(page + 1, perPage); } catch (err) {
+        if (mine !== run) return;
+        busy = false; btn.disabled = false;
+        if (page) note.textContent = err.message; else grid.innerHTML = `<p class="err">${esc(err.message)}</p>`;
+        return;
+      }
+      if (mine !== run) return; // a newer search started meanwhile
+      page++;
+      pages = data.pages;
+      if (page === 1) grid.innerHTML = data.items.length ? '' : `<p class="muted">${esc(opts.empty?.() || 'Nothing found.')}</p>`;
+      for (const item of data.items) grid.append(opts.render(item));
+      opts.after?.(data.items, page);
+      const done = page >= pages;
+      note.textContent = done ? (page > 1 ? `All ${data.total} shown` : '') : `${Math.min(data.total, page * perPage)} of ${data.total}`;
+      btn.hidden = done;
+      btn.disabled = false;
+      busy = false;
+      if (data.items.length) grid.append(more); // always last
+      // Watched afresh: the observer answers at once when the end is still in view (a block too short to fill the box).
+      if (io && !done) { io.unobserve(more); io.observe(more); }
+    }
+    btn.addEventListener('click', next);
+    grid.scrollGrid = {
+      opts,
+      next,
+      /** From the first block again (a new search, filter or upload). */
+      reset() {
+        run++;
+        busy = false; page = 0; pages = 0;
+        io?.unobserve(more);
+        perPage = blockSize();
+        grid.innerHTML = '<p class="muted">Loading…</p>';
+        next();
+      }
+    };
+    return grid.scrollGrid;
+  }
+
   // ------------------------------------------------------------ the media picker
 
   // The "Not used yet" switch each image browser has: only items no page, post or setting uses.
@@ -68,21 +145,20 @@
   const picker = $('#media-picker');
   let pickerResolve = null;
 
-  async function loadPicker(q = '') {
-    const grid = $('[data-picker-grid]', picker);
-    grid.innerHTML = '<p class="muted">Loading…</p>';
-    try {
-      const data = await api('media.list', undefined, `&images=1&q=${encodeURIComponent(q)}${unusedQs(picker)}`);
-      grid.innerHTML = data.items.length ? '' : `<p class="muted">${unusedOn(picker) ? 'Every image is used somewhere.' : 'No images yet. Upload one.'}</p>`;
-      for (const m of data.items) {
+  // The picker's grid, from the first block again (the search box and the "Not used yet" switch as they are).
+  function loadPicker() {
+    scrollGrid($('[data-picker-grid]', picker), {
+      fetch: (p, n) => api('media.list', undefined, `&images=1&page=${p}&perPage=${n}&q=${encodeURIComponent($('[data-picker-search]', picker).value)}${unusedQs(picker)}`),
+      render: m => {
         const b = document.createElement('button');
         b.type = 'button';
         b.className = 'tile';
         b.innerHTML = `<img src="${esc(m.thumb)}" alt="" loading="lazy"><span>${esc(m.alt || m.title)}</span>`;
         b.addEventListener('click', () => { picker.close(); pickerResolve?.(m); pickerResolve = null; });
-        grid.append(b);
-      }
-    } catch (err) { grid.innerHTML = `<p class="err">${esc(err.message)}</p>`; }
+        return b;
+      },
+      empty: () => unusedOn(picker) ? 'Every image is used somewhere.' : 'No images yet. Upload one.'
+    }).reset();
   }
 
   function pickImage() {
@@ -90,14 +166,14 @@
     return new Promise(resolve => {
       pickerResolve = resolve;
       picker.showModal();
-      loadPicker($('[data-picker-search]', picker).value);
+      loadPicker();
     });
   }
 
   if (picker) {
     picker.addEventListener('close', () => { if (pickerResolve) { pickerResolve(null); pickerResolve = null; } });
-    $('[data-picker-search]', picker).addEventListener('input', debounce(e => loadPicker(e.target.value), 300));
-    $('[data-unused]', picker)?.addEventListener('change', () => loadPicker($('[data-picker-search]', picker).value));
+    $('[data-picker-search]', picker).addEventListener('input', debounce(() => loadPicker(), 300));
+    $('[data-unused]', picker)?.addEventListener('change', () => loadPicker());
     $('[data-picker-upload]', picker).addEventListener('change', async e => {
       const status = $('[data-picker-status]', picker);
       const entries = await askUpload([...e.target.files]);
@@ -169,12 +245,10 @@
         reader.readAsDataURL(e.file);
       }
     }
-    async function loadChoose(q = '') {
-      grid.innerHTML = '<p class="muted">Loading…</p>';
-      try {
-        const data = await api('media.list', undefined, `&images=1&q=${encodeURIComponent(q)}${unusedQs(choose)}`);
-        grid.innerHTML = data.items.length ? '' : '<p class="muted">Nothing found.</p>';
-        for (const m of data.items) {
+    function loadChoose() {
+      scrollGrid(grid, {
+        fetch: (p, n) => api('media.list', undefined, `&images=1&page=${p}&perPage=${n}&q=${encodeURIComponent($('[data-up-search]', upDialog).value)}${unusedQs(choose)}`),
+        render: m => {
           const b = document.createElement('button');
           b.type = 'button';
           b.className = 'tile';
@@ -183,9 +257,10 @@
             if (target === 'all') entries.forEach(x => setFrom(x, m)); else setFrom(target, m);
             closeChoose();
           });
-          grid.append(b);
-        }
-      } catch (err) { grid.innerHTML = `<p class="err">${esc(err.message)}</p>`; }
+          return b;
+        },
+        empty: () => 'Nothing found.'
+      }).reset();
     }
     function openChoose(t) {
       target = t;
@@ -196,11 +271,11 @@
       loadChoose();
     }
     function closeChoose() { choose.hidden = true; rows.hidden = false; target = null; }
-    $('[data-up-search]', upDialog).oninput = debounce(ev => loadChoose(ev.target.value), 300);
+    $('[data-up-search]', upDialog).oninput = debounce(() => loadChoose(), 300);
     const chooseUnused = $('[data-unused]', choose);
-    if (chooseUnused) chooseUnused.onchange = () => loadChoose($('[data-up-search]', upDialog).value);
+    if (chooseUnused) chooseUnused.onchange = () => loadChoose();
     // Enter in the search box searches; it must not submit (and close) the dialog.
-    $('[data-up-search]', upDialog).onkeydown = ev => { if (ev.key === 'Enter') { ev.preventDefault(); loadChoose(ev.target.value); } };
+    $('[data-up-search]', upDialog).onkeydown = ev => { if (ev.key === 'Enter') { ev.preventDefault(); loadChoose(); } };
     $('[data-up-choose-close]', upDialog).onclick = closeChoose;
     $('[data-up-from-all]', upDialog).onclick = () => openChoose('all');
     closeChoose();
@@ -583,7 +658,7 @@
     const usageDialog = $('#usage-dialog');
     const nameInput = $('[data-f-name]', detail);
     const usesBtn = $('[data-detail-uses]', detail);
-    let page = 1, current = null, items = [];
+    let current = null, items = [];
     const uses = {}; // id -> how many places use it
     const kb = n => n > 1048576 ? `${(n / 1048576).toFixed(1)} MB` : `${Math.round(n / 1024)} KB`;
     const plural = (n, one, many = one + 's') => `${n} ${n === 1 ? one : many}`;
@@ -649,25 +724,32 @@
       } catch { /* the counters stay as they are */ }
     }
 
-    async function load() {
-      const q = $('[data-media-search]', lib).value, tag = $('[data-media-tag]', lib).value;
-      try {
-        const data = await api('media.list', undefined, `&page=${page}&q=${encodeURIComponent(q)}&tag=${encodeURIComponent(tag)}${unusedQs(lib)}`);
-        items = data.items;
-        grid.innerHTML = items.length ? '' : `<p class="muted">${unusedOn(lib) ? 'Nothing here that is not used somewhere.' : 'Nothing found.'}</p>`;
-        for (const m of items) {
-          const el = document.createElement('div');
-          el.className = 'mitem' + (current?.id === m.id ? ' selected' : '');
-          el.dataset.id = m.id;
-          el.innerHTML = itemHtml(m);
-          grid.append(el);
-          paintUses(m.id);
-        }
-        const pager = $('[data-media-pager]', lib);
-        pager.innerHTML = data.pages > 1 ? `<button class="btn small ghost" ${page <= 1 ? 'disabled' : ''} data-p="-1">Previous</button><span>Page ${page} of ${data.pages}</span><button class="btn small ghost" ${page >= data.pages ? 'disabled' : ''} data-p="1">Next</button>` : '';
-        $$('[data-p]', pager).forEach(b => b.addEventListener('click', () => { page += Number(b.dataset.p); load(); }));
-        loadUses(items.map(m => m.id));
-      } catch (err) { grid.innerHTML = `<p class="err">${esc(err.message)}</p>`; }
+    // The library loads as it scrolls, five rows at a time; a new search, tag, switch or upload starts it again.
+    const libGrid = scrollGrid(grid, {
+      fetch: (p, n) => api('media.list', undefined, `&page=${p}&perPage=${n}&q=${encodeURIComponent($('[data-media-search]', lib).value)}&tag=${encodeURIComponent($('[data-media-tag]', lib).value)}${unusedQs(lib)}`),
+      render: m => {
+        const el = document.createElement('div');
+        el.className = 'mitem' + (current?.id === m.id ? ' selected' : '');
+        el.dataset.id = m.id;
+        el.innerHTML = itemHtml(m);
+        return el;
+      },
+      empty: () => unusedOn(lib) ? 'Nothing here that is not used somewhere.' : 'Nothing found.',
+      after: (block, p) => {
+        items = p === 1 ? block.slice() : items.concat(block);
+        block.forEach(m => paintUses(m.id));
+        loadUses(block.map(m => m.id));
+      }
+    });
+    function load() { libGrid.reset(); }
+
+    // One item changed (saved, renamed, described): its tile is redrawn where it is, without losing the scroll.
+    function refreshTile(m) {
+      const i = items.findIndex(x => x.id === m.id);
+      if (i >= 0) items[i] = m;
+      const el = $(`.mitem[data-id="${m.id}"]`, grid);
+      if (el) { el.innerHTML = itemHtml(m); paintUses(m.id); }
+      markSelected();
     }
 
     function markSelected() {
@@ -701,7 +783,8 @@
         await api('media.delete', { id: m.id });
         if (current?.id === m.id) { detail.hidden = true; current = null; }
         toast('Deleted.');
-        load();
+        items = items.filter(x => x.id !== m.id);
+        $(`.mitem[data-id="${m.id}"]`, grid)?.remove();
       } catch (err) { toast(err.message, 'bad'); }
     }
 
@@ -789,13 +872,13 @@
         btn.textContent = 'Saving…';
         show(await api('media.update', body), false);
         toast('Saved.' + note);
-        load();
+        refreshTile(current);
       } catch (err) { toast(err.message, 'bad'); }
       btn.disabled = false; btn.textContent = 'Save';
     });
     $('[data-detail-describe]', detail)?.addEventListener('click', async e => {
       const b = e.currentTarget; b.disabled = true; b.textContent = 'Looking…';
-      try { show(await api('media.describe', { id: current.id })); toast('Described and tagged.'); load(); } catch (err) { toast(err.message, 'bad'); }
+      try { show(await api('media.describe', { id: current.id })); toast('Described and tagged.'); refreshTile(current); } catch (err) { toast(err.message, 'bad'); }
       b.disabled = false; b.textContent = 'Describe with AI';
     });
     $('[data-detail-copy]', detail).addEventListener('click', async () => {
@@ -814,7 +897,7 @@
         });
         const bad = res.filter(i => i.error);
         status.textContent = `${res.length - bad.length} added. ${renamedNote(entries, res)}` + (bad.length ? ' ' + bad.map(b => `${b.name}: ${b.error}`).join(' ') : '');
-        page = 1; load();
+        load();
       } catch (err) { status.textContent = err.message; }
     }
     $('[data-media-upload]', lib).addEventListener('change', e => { receive([...e.target.files]); e.target.value = ''; });
@@ -822,9 +905,9 @@
     ['dragenter', 'dragover'].forEach(ev => zone.addEventListener(ev, e => { e.preventDefault(); zone.classList.add('over'); }));
     ['dragleave', 'drop'].forEach(ev => zone.addEventListener(ev, e => { e.preventDefault(); zone.classList.remove('over'); }));
     zone.addEventListener('drop', e => receive([...e.dataTransfer.files]));
-    $('[data-media-search]', lib).addEventListener('input', debounce(() => { page = 1; load(); }, 300));
-    $('[data-media-tag]', lib).addEventListener('change', () => { page = 1; load(); });
-    $('[data-unused]', lib)?.addEventListener('change', () => { page = 1; load(); });
+    $('[data-media-search]', lib).addEventListener('input', debounce(load, 300));
+    $('[data-media-tag]', lib).addEventListener('change', load);
+    $('[data-unused]', lib)?.addEventListener('change', load);
     load();
   }
 
@@ -1306,6 +1389,90 @@
     out.textContent = 'Sending…';
     try { const r = await api('mail.test', {}); out.textContent = r.message; } catch (err) { out.textContent = err.message; }
   });
+  // ------------------------------------------------------------ Settings, AI
+  // Fields show for the provider they belong to. For Claude, the models come from Anthropic's Models API (with the
+  // key): each one's context, output limit, whether it reads images and which effort levels it takes.
+  const aiBox = $('[data-ai-settings]');
+  if (aiBox) {
+    const provider = $('#f-provider', aiBox);
+    const keyInput = $('#f-apiKey', aiBox);
+    const modelSel = $('[data-claude-model]', aiBox);
+    const visionSel = $('[data-claude-vision]', aiBox);
+    const effortSel = $('[data-claude-effort]', aiBox);
+    const effortField = $('[data-claude-effort-field]', aiBox);
+    const effortHelp = $('[data-claude-effort-help]', aiBox);
+    const info = $('[data-claude-model-info]', aiBox);
+    const status = $('[data-claude-status]', aiBox);
+    const levels = ['low', 'medium', 'high', 'xhigh', 'max'];
+    let models = [];
+    try { models = JSON.parse(aiBox.dataset.models || '[]'); } catch { models = []; }
+    const tokens = n => !n ? '?' : n >= 1e6 ? `${+(n / 1e6).toFixed(1)}M` : `${Math.round(n / 1e3)}K`;
+    const find = id => models.find(m => m.id === id);
+    const describe = () => {
+      const m = find(modelSel.value);
+      const claude = provider.value === 'anthropic';
+      if (!m) {
+        info.textContent = models.length ? 'Not in the list from Anthropic: its limits are unknown.' : '';
+        effortField.hidden = !claude;
+        Array.from(effortSel.options).forEach(o => { o.disabled = false; });
+        return;
+      }
+      const e = m.efforts || [];
+      info.textContent = `${m.id} · ${tokens(m.context)} context · up to ${tokens(m.output)} out · ${m.vision ? 'reads images' : 'no images'}`
+        + (e.length ? ` · effort ${e[0]} to ${e[e.length - 1]}` : ' · no effort setting');
+      effortField.hidden = !claude || !e.length;
+      Array.from(effortSel.options).forEach(o => { o.disabled = !e.includes(o.value); });
+      if (e.length && !e.includes(effortSel.value)) {
+        const below = levels.slice(0, levels.indexOf(effortSel.value)).reverse().find(l => e.includes(l));
+        effortSel.value = below || e[0];
+      }
+      effortHelp.textContent = 'How hard Claude thinks for the writer. Analysis and descriptions use low.'
+        + (m.id === aiBox.dataset.defaultModel ? ' Medium suits most writing; high for long, careful pieces.' : '');
+    };
+    const showFor = () => {
+      const p = provider.value;
+      $$('[data-ai-for]', aiBox).forEach(el => { el.hidden = !el.dataset.aiFor.split(' ').includes(p); });
+      describe();
+    };
+    const fill = list => {
+      models = list;
+      const keep = modelSel.value || aiBox.dataset.defaultModel;
+      const keepVision = visionSel.value;
+      modelSel.replaceChildren(...list.map(m => new Option(m.name + (m.id === aiBox.dataset.defaultModel ? ' (recommended)' : ''), m.id)));
+      if (keep && !find(keep)) modelSel.add(new Option(`${keep} (not in the list)`, keep));
+      modelSel.value = keep;
+      visionSel.replaceChildren(new Option('Same as the model', ''), ...list.filter(m => m.vision).map(m => new Option(m.name, m.id)));
+      if (keepVision && !find(keepVision)) visionSel.add(new Option(keepVision, keepVision));
+      visionSel.value = keepVision;
+      describe();
+    };
+    const load = async () => {
+      const key = keyInput ? keyInput.value.trim() : '';
+      if (!key && !aiBox.dataset.savedKey) { status.textContent = 'Enter your API key to load the models it can use.'; return; }
+      status.textContent = 'Loading the models…';
+      try {
+        const r = await api('ai.models', { key });
+        fill(r.models || []);
+        status.textContent = `${models.length} models available to this key.` + (key ? ' Save to keep the key.' : '');
+      } catch (err) { status.textContent = err.message; }
+    };
+    provider.addEventListener('change', () => { showFor(); if (provider.value === 'anthropic' && !models.length) load(); });
+    modelSel.addEventListener('change', describe);
+    if (keyInput) keyInput.addEventListener('change', () => { if (provider.value === 'anthropic' && keyInput.value.trim().length > 20) load(); });
+    const refresh = $('[data-claude-refresh]', aiBox);
+    if (refresh) refresh.addEventListener('click', load);
+    showFor();
+    if (provider.value === 'anthropic' && !models.length && aiBox.dataset.savedKey) load();
+  }
+
   // For the page builder (assets/builder.js).
   Object.assign(window.DP, { api, toast, pickImage, upload });
 })();
+
+// A button that opens a dialog written into the page (data-show-dialog="<its id>"); data-close-dialog closes it.
+document.addEventListener('click', e => {
+  const open = e.target.closest('[data-show-dialog]');
+  if (open) { document.getElementById(open.dataset.showDialog)?.showModal(); return; }
+  const close = e.target.closest('[data-close-dialog]');
+  if (close) close.closest('dialog')?.close();
+});

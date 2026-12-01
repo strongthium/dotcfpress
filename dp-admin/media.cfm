@@ -48,7 +48,6 @@ aiReady = app.llm.isConfigured();
       </div>
     </aside>
   </div>
-  <div class="pager" data-media-pager></div>
 </div>
 <dialog class="picker usage-dialog" id="usage-dialog" aria-labelledby="usage-title">
   <div class="picker-inner">

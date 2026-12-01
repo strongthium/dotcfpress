@@ -91,6 +91,35 @@
       items.filter(i => !i.hidden)[before]?.querySelector('.dp-pf-title a')?.focus();
     });
     draw();
+
+    // On pages of their own (/gallery/page/2/): "Load more" is a link to the next page, brought in here without leaving.
+    const next = box.querySelector('[data-dp-next]');
+    if (!next) return;
+    box.querySelector('.dp-pf-pages')?.setAttribute('hidden', '');
+    next.addEventListener('click', async e => {
+      if (e.metaKey || e.ctrlKey || e.shiftKey || e.button) return;
+      e.preventDefault();
+      if (next.getAttribute('aria-busy') === 'true') return;
+      next.setAttribute('aria-busy', 'true');
+      const href = next.href;
+      try {
+        const res = await fetch(href, { credentials: 'same-origin' });
+        if (!res.ok) throw new Error(res.status);
+        const doc = new DOMParser().parseFromString(await res.text(), 'text/html');
+        const fresh = [...doc.querySelectorAll('[data-dp-portfolio] .dp-pf-item')];
+        if (!fresh.length) throw new Error('empty');
+        const grid = box.querySelector('.dp-pf-grid');
+        const added = fresh.map(it => grid.appendChild(document.importNode(it, true)));
+        const after = doc.querySelector('[data-dp-next]');
+        if (after) next.href = new URL(after.getAttribute('href'), href).href;
+        else next.closest('.dp-pf-more').remove();
+        added[0]?.querySelector('.dp-pf-title a')?.focus({ preventScroll: true });
+      } catch (err) {
+        location.href = href;
+      } finally {
+        next.removeAttribute('aria-busy');
+      }
+    });
   });
 
   // ---------------------------------------------------------------- tabs
@@ -155,4 +184,42 @@
     }), { threshold: .3 });
     fill.forEach(n => io.observe(n));
   }
+})();
+
+// The edit button, for whoever is signed in to the administration on this browser: admin.js keeps a "dp-editor" mark
+// (the time a sign-in would run out). Every visitor gets the same page, so it stays cacheable; the button is built here,
+// from the page's <meta name="dp-edit">. The administration still asks to sign in when the session has ended.
+(() => {
+  'use strict';
+  let until = 0;
+  try {
+    until = Number(localStorage.getItem('dp-editor')) || 0;
+    if (sessionStorage.getItem('dp-editbar-hidden')) return;
+  } catch (e) { return; }
+  const meta = document.querySelector('meta[name="dp-edit"]');
+  if (!meta || until < Date.now() || window.top !== window) return;
+  const bar = document.createElement('div');
+  bar.className = 'dp-editbar';
+  bar.setAttribute('role', 'region');
+  bar.setAttribute('aria-label', 'Site administration');
+  const link = (href, text, cls) => {
+    const a = document.createElement('a');
+    a.href = href;
+    a.textContent = text;
+    if (cls) a.className = cls;
+    bar.append(a);
+  };
+  if (meta.content) link(meta.content, '\u270E ' + (meta.dataset.label || 'Edit'), 'dp-editbar__edit');
+  link(meta.dataset.admin || '/dp-admin/', 'Dashboard');
+  const close = document.createElement('button');
+  close.type = 'button';
+  close.textContent = '\u00D7';
+  close.title = 'Hide until the next visit';
+  close.setAttribute('aria-label', 'Hide the edit bar until the next visit');
+  close.addEventListener('click', () => {
+    bar.remove();
+    try { sessionStorage.setItem('dp-editbar-hidden', '1'); } catch (e) { /* stays hidden on this page only */ }
+  });
+  bar.append(close);
+  document.body.append(bar);
 })();

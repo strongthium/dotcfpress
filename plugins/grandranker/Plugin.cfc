@@ -1,16 +1,21 @@
 /**
- * GrandRanker feed importer: reads a GrandRanker RSS feed and makes each article a post (its text, featured image and
- * structured data), on its own every hour, twice a day or once a day, or at once from its page in Plugins.
+ * GrandRanker feed importer: reads a GrandRanker RSS feed and makes each article a post (its text, featured image,
+ * pictures and structured data), on its own every hour, twice a day or once a day, or at once from its page in Plugins.
  *
  *   action  template_redirect  when it is time, imports in the background (the visitor isn't kept waiting)
  *   action  head               prints the article's schema.org JSON-LD on its post
  *
  * An article is known by its guid (kept in the post's meta, "grandranker"); one already brought in is skipped, or
- * updated when "update" is on and the feed changed it. A post in the trash is never brought back.
+ * updated when "update" is on and the feed changed it. A post in the trash is never brought back; one removed for
+ * good (purge) is brought in again by the next import.
+ *
+ * The pictures of an article (its featured image and the ones in its text) are copied into the media library, and the
+ * text points at the copies. "Last Updated: <date>" at the top of the text is taken out and becomes the post's date.
  */
 component extends="core.PluginBase" {
 
     variables.hours = { hourly: 1, twicedaily: 12, daily: 24 };
+    variables.months = "jan,feb,mar,apr,may,jun,jul,aug,sep,oct,nov,dec";
 
     public void function register(required any hooks) {
         arguments.hooks.addAction("template_redirect", this, "maybeRun");
@@ -102,8 +107,15 @@ component extends="core.PluginBase" {
         return feed;
     }
 
+    /** The text of a child element. Its CDATA is part of xmlText already; it is only added when it isn't. */
     private string function childText(required any node, required string name) {
-        for (var c in arguments.node.xmlChildren) if (lCase(listLast(c.xmlName, ":")) == lCase(arguments.name)) return trim(c.xmlText & (c.xmlCData ?: ""));
+        for (var c in arguments.node.xmlChildren) {
+            if (lCase(listLast(c.xmlName, ":")) != lCase(arguments.name)) continue;
+            var text = c.xmlText;
+            var cdata = c.xmlCData ?: "";
+            if (len(cdata) && !find(cdata, text)) text &= cdata;
+            return trim(text);
+        }
         return "";
     }
 
@@ -118,7 +130,7 @@ component extends="core.PluginBase" {
         var existing = findExisting(arguments.item.guid, title);
         if (!isNull(local.existing)) {
             row.postId = existing.id;
-            if (existing.status == "trash") { row.message = "In the trash: not brought back"; return row; }
+            if (existing.status == "trash") { row.message = "In the trash: not brought back (remove it for good below to import it again)"; return row; }
             var known = app.content.meta(existing).grandranker ?: {};
             if (setting("updateExisting") != true || (known.hash ?: "") == fingerprint) return row;
         }
@@ -132,32 +144,143 @@ component extends="core.PluginBase" {
         }
         html = trim(reReplaceNoCase(html, "<(script|style|iframe|object|embed)\b[\s\S]*?</\1\s*>", "", "all"));
         html = reReplaceNoCase(html, "\son[a-z]+\s*=\s*(""[^""]*""|'[^']*')", "", "all");
+        // "Last Updated: November 6, 2026" opens the text: it becomes the post's date instead.
+        var stamp = lastUpdated(html);
+        html = stamp.html;
         if (!len(html)) { row.status = "failed"; row.message = "The article has no text"; return row; }
 
         var meta = isNull(local.existing) ? {} : app.content.meta(existing);
-        meta.grandranker = { guid: arguments.item.guid, hash: fingerprint, source: arguments.item.link, schema: schema };
+        var before = meta.grandranker ?: {};
+        var author = isNull(local.existing) ? val(app.db.scalar("SELECT id FROM {users} WHERE role = 'admin' ORDER BY id", {}, 0)) : val(existing.author_id);
+
+        // The pictures in the text are copied into the media library (the ones copied before are used again).
+        var pics = localizeImages(html, isStruct(before.media ?: "") ? before.media : {}, author, title);
+        html = pics.html;
+
+        meta.grandranker = { guid: arguments.item.guid, hash: fingerprint, source: arguments.item.link, schema: schema, media: pics.media };
+        if (len(before.image ?: "")) meta.grandranker.image = before.image;
         var input = { id: isNull(local.existing) ? 0 : existing.id, type: "post", title: title, content: html, excerpt: util.stripHtml(arguments.item.description), meta: meta };
         if (isNull(local.existing)) {
             input.status = setting("postStatus") == "draft" ? "draft" : "published";
             var slug = listLast(reReplace(reReplace(arguments.item.link, "^https?://[^/]+", ""), "/+$", ""), "/");
             if (len(slug)) input.slug = slug;
-            // A date still to come would schedule the post.
-            if (isDate(arguments.item.date) && arguments.item.date <= now()) input.published_at = util.dbDate(arguments.item.date);
+            // The article's own date ("Last Updated"), else the feed's; a date still to come would schedule the post.
+            var when = isDate(stamp.date) ? stamp.date : arguments.item.date;
+            if (isDate(stamp.date) && isDate(arguments.item.date)) when = createDateTime(year(stamp.date), month(stamp.date), day(stamp.date), hour(arguments.item.date), minute(arguments.item.date), second(arguments.item.date));
+            if (isDate(when) && when <= now()) input.published_at = util.dbDate(when);
             var cat = len(trim(setting("category") ?: "")) ? app.content.getTerm("category", trim(setting("category"))) : javacast("null", "");
             if (!isNull(local.cat)) input.categories = [cat.id];
-            var author = app.db.scalar("SELECT id FROM {users} WHERE role = 'admin' ORDER BY id", {}, 0);
-            input.author_id = val(author);
+            input.author_id = author;
         }
-        var id = app.content.save(input, val(input.author_id ?: 0));
+        var id = app.content.save(input, author);
         row.postId = id;
         row.status = isNull(local.existing) ? "imported" : "updated";
         row.message = isNull(local.existing) ? (input.status == "published" ? "Published" : "Saved as a draft") : "Updated from the feed";
+        if (arrayLen(pics.failed)) row.message &= " (#arrayLen(pics.failed)# picture(s) couldn't be copied and still load from GrandRanker)";
 
         if (setting("featuredImage") == true && len(arguments.item.image)) {
             try { featuredImage(id, arguments.item.image, title); }
             catch (any e) { row.message &= " (the featured image failed: #e.message#)"; }
         }
         return row;
+    }
+
+    /**
+     * Takes the "Last Updated: <date>" (or "Last Modified") line out of the text, wherever it stands (at the top, or
+     * after the table of contents): {html, date}. date is "" when there is none or it can't be read; a line that is
+     * there is taken out either way.
+     */
+    private struct function lastUpdated(required string html) {
+        var out = { html: arguments.html, date: "" };
+        var pattern = "<p\b[^>]*>\s*(?:<(?:em|i|strong|b|span)\b[^>]*>\s*)*Last\s+(?:Updated|Modified)\s*:?\s*([^<]{4,40}?)\s*(?:</(?:em|i|strong|b|span)>\s*)*</p>\s*";
+        var m = reFindNoCase(pattern, arguments.html, 1, true);
+        if (m.pos[1] == 0) return out;
+        out.date = readDate(mid(arguments.html, m.pos[2], m.len[2]));
+        out.html = trim(reReplaceNoCase(arguments.html, pattern, "", "all"));
+        return out;
+    }
+
+    /** "November 6, 2026", "Nov 6 2026", "6 November 2026" or "2026-11-06" as a date ("" when it isn't one). */
+    private any function readDate(required string text) {
+        var s = trim(arguments.text);
+        var y = 0; var mo = 0; var d = 0;
+        var iso = reFind("(\d{4})-(\d{1,2})-(\d{1,2})", s, 1, true);
+        if (iso.pos[1]) {
+            y = val(mid(s, iso.pos[2], iso.len[2])); mo = val(mid(s, iso.pos[3], iso.len[3])); d = val(mid(s, iso.pos[4], iso.len[4]));
+        } else {
+            var md = reFindNoCase("([a-z]{3})[a-z]*\.?\s+(\d{1,2})(?:st|nd|rd|th)?,?\s+(\d{4})", s, 1, true);
+            var dm = reFindNoCase("(\d{1,2})(?:st|nd|rd|th)?\s+([a-z]{3})[a-z]*\.?,?\s+(\d{4})", s, 1, true);
+            if (md.pos[1]) {
+                mo = listFindNoCase(variables.months, mid(s, md.pos[2], md.len[2])); d = val(mid(s, md.pos[3], md.len[3])); y = val(mid(s, md.pos[4], md.len[4]));
+            } else if (dm.pos[1]) {
+                d = val(mid(s, dm.pos[2], dm.len[2])); mo = listFindNoCase(variables.months, mid(s, dm.pos[3], dm.len[3])); y = val(mid(s, dm.pos[4], dm.len[4]));
+            }
+        }
+        if (y < 1990 || mo < 1 || mo > 12 || d < 1 || d > daysInMonth(createDate(y, mo, 1))) return "";
+        return createDateTime(y, mo, d, 12, 0, 0);
+    }
+
+    /**
+     * Copies the pictures of the text that live on another site into the media library and points the text at them.
+     * known: {picture address: media id} copied before. Returns {html, media (the same, for the post's meta), failed}.
+     */
+    private struct function localizeImages(required string html, required struct known, required numeric userId, required string title) {
+        var app = variables.app;
+        var out = { html: arguments.html, media: {}, failed: [] };
+        var host = lCase(reReplace(app.siteUrl(), "^https?://(www\.)?([^/:]+).*$", "\2"));
+        for (var tag in reMatchNoCase("<img\b[^>]*>", arguments.html)) {
+            var src = attrOf(tag, "src");
+            if (!reFindNoCase("^https?://", src)) continue;
+            if (lCase(reReplace(src, "^https?://(www\.)?([^/:]+).*$", "\2")) == host) continue;
+            var alt = attrOf(tag, "alt");
+            var m = javacast("null", "");
+            var mediaId = val(arguments.known[src] ?: (out.media[src] ?: 0));
+            if (mediaId > 0) m = app.media.get(mediaId);
+            if (isNull(local.m)) {
+                try {
+                    mediaId = download(src, arguments.userId, len(alt) ? alt : arguments.title, alt);
+                    m = app.media.get(mediaId);
+                } catch (any e) {
+                    arrayAppend(out.failed, src);
+                    continue;
+                }
+            }
+            out.media[src] = m.id;
+            var copy = setAttr(tag, "src", app.media.fileUrl(m));
+            copy = setAttr(copy, "data-media-id", m.id);
+            if (val(m.width) && !len(attrOf(copy, "width"))) copy = setAttr(copy, "width", m.width);
+            if (val(m.height) && !len(attrOf(copy, "height"))) copy = setAttr(copy, "height", m.height);
+            out.html = replace(out.html, tag, copy, "all");
+        }
+        return out;
+    }
+
+    private string function attrOf(required string tag, required string name) {
+        var m = reFindNoCase("\s#arguments.name#\s*=\s*(""([^""]*)""|'([^']*)')", arguments.tag, 1, true);
+        if (!m.pos[1]) return "";
+        return m.pos[3] ? mid(arguments.tag, m.pos[3], m.len[3]) : (m.pos[4] ? mid(arguments.tag, m.pos[4], m.len[4]) : "");
+    }
+
+    private string function setAttr(required string tag, required string name, required string value) {
+        var v = ' #arguments.name#="#variables.app.util.attr(arguments.value)#"';
+        if (reFindNoCase("\s#arguments.name#\s*=", arguments.tag))
+            return reReplaceNoCase(arguments.tag, "\s#arguments.name#\s*=\s*(""[^""]*""|'[^']*')", v, "one");
+        return reReplace(arguments.tag, "\s*/?>$", v & (right(arguments.tag, 2) == "/>" ? " />" : ">"), "one");
+    }
+
+    /** Downloads a picture into the media library: its id. */
+    private numeric function download(required string imageUrl, required numeric userId, required string title, string alt = "") {
+        var name = listFirst(listLast(reReplace(arguments.imageUrl, "[?##].*$", ""), "/"), "?");
+        if (!reFindNoCase("\.(jpe?g|png|gif|webp)$", name)) name &= ".jpg";
+        var temp = getTempDirectory() & "gr-" & lCase(left(replace(createUUID(), "-", "", "all"), 12)) & "-" & name;
+        cfhttp(url = arguments.imageUrl, method = "get", timeout = 60, getAsBinary = "yes", redirect = true, result = "local.img", useragent = "Mozilla/5.0 (compatible; DotCFPress GrandRanker importer)");
+        if (val(listFirst(local.img.statusCode ?: "0", " ")) != 200) throw(type = "DotCFPress.Invalid", message = "the image answered #local.img.statusCode ?: 'nothing'#");
+        fileWrite(temp, local.img.fileContent);
+        try {
+            return variables.app.media.importFile(temp, name, arguments.userId, { title: arguments.title, alt: len(arguments.alt) ? arguments.alt : arguments.title });
+        } finally {
+            if (fileExists(temp)) fileDelete(temp);
+        }
     }
 
     /** The post brought in from this guid (or, for posts from before guids were kept, with this title). */
@@ -177,19 +300,50 @@ component extends="core.PluginBase" {
         var p = app.content.getPost(arguments.postId);
         var meta = app.content.meta(p);
         if ((meta.grandranker.image ?: "") == arguments.imageUrl && val(p.featured_media_id)) return;
-        var name = listFirst(listLast(reReplace(arguments.imageUrl, "[?##].*$", ""), "/"), "?");
-        if (!reFindNoCase("\.(jpe?g|png|gif|webp)$", name)) name &= ".jpg";
-        var temp = getTempDirectory() & "gr-" & lCase(left(replace(createUUID(), "-", "", "all"), 12)) & "-" & name;
-        cfhttp(url = arguments.imageUrl, method = "get", timeout = 60, getAsBinary = "yes", redirect = true, result = "local.img");
-        if (val(listFirst(local.img.statusCode ?: "0", " ")) != 200) throw(type = "DotCFPress.Invalid", message = "the image answered #local.img.statusCode ?: 'nothing'#");
-        fileWrite(temp, local.img.fileContent);
-        try {
-            var mid = app.media.importFile(temp, name, val(p.author_id), { title: arguments.title, alt: arguments.title });
-        } finally {
-            if (fileExists(temp)) fileDelete(temp);
-        }
+        var mediaId = download(arguments.imageUrl, val(p.author_id), arguments.title);
         meta.grandranker.image = arguments.imageUrl;
-        app.db.update("posts", arguments.postId, { featured_media_id: mid, meta: serializeJSON(meta) });
+        meta.grandranker.featuredId = mediaId;
+        app.db.update("posts", arguments.postId, { featured_media_id: mediaId, meta: serializeJSON(meta) });
+    }
+
+    // ---------------------------------------------------------------- removing for good
+
+    /** The posts brought in from the feed, newest first: [{id, title, status, published_at, updated_at, slug, type}]. */
+    public array function importedPosts() {
+        var out = [];
+        for (var r in variables.app.db.rows("SELECT id, meta FROM {posts} WHERE type = 'post' AND meta LIKE '%""grandranker""%' ORDER BY id DESC")) {
+            var m = variables.app.util.fromJson(r.meta, {});
+            if (!isStruct(m) || !isStruct(m.grandranker ?: "")) continue;
+            var p = variables.app.content.getPost(r.id);
+            if (!isNull(local.p)) arrayAppend(out, p);
+        }
+        return out;
+    }
+
+    /**
+     * Deletes a post brought in from the feed for good, with the pictures the import copied for it (when nothing else
+     * uses them). The next import brings the article in again, as new. Returns how many pictures went.
+     */
+    public numeric function purge(required numeric postId) {
+        var app = variables.app;
+        var p = app.content.getPost(arguments.postId);
+        if (isNull(local.p)) return 0;
+        var g = app.content.meta(p).grandranker ?: "";
+        if (!isStruct(g)) throw(type = "DotCFPress.Invalid", message = "That post wasn't brought in from GrandRanker.");
+        var ids = [];
+        if (isStruct(g.media ?: "")) for (var u in g.media) arrayAppend(ids, val(g.media[u]));
+        if (val(g.featuredId ?: 0)) arrayAppend(ids, val(g.featuredId));
+        else if (len(g.image ?: "") && val(p.featured_media_id)) arrayAppend(ids, val(p.featured_media_id));
+        app.content.deletePermanently(p.id);
+        app.db.forgetCache();
+        var gone = 0;
+        for (var id in ids) {
+            if (id <= 0 || isNull(app.media.get(id))) continue;
+            if (app.media.usage(id).total > 0) continue;
+            app.media.delete(id);
+            gone++;
+        }
+        return gone;
     }
 
     // ---------------------------------------------------------------- the structured data

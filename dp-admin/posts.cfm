@@ -8,6 +8,11 @@ nav = type == "page" ? "pages" : (type == "post" ? "posts" : "type-" & type);
 // The first taxonomy of the type is shown in the list (categories for posts, portfolio categories for projects).
 listTax = arrayLen(typeInfo.taxonomies) ? typeInfo.taxonomies[1] : "";
 singular = lCase(typeInfo.singular);
+// A column heading sorts the list (sort, dir); kept by the filters, the search, the pages and the row buttons.
+sort = url.sort ?: "";
+if (!listFind("title,status,reading,date", sort) && !(len(listTax) && sort == "terms:" & listTax)) sort = "";
+dir = (url.dir ?: "") == "desc" ? "desc" : "asc";
+keepSort = len(sort) ? "&sort=#encodeForURL(sort)#&dir=#dir#" : "";
 
 if (cgi.request_method == "POST") {
     id = val(form.id ?: 0);
@@ -25,31 +30,32 @@ if (cgi.request_method == "POST") {
                 break;
         }
     }
-    location("posts.cfm?type=#type#&status=#encodeForURL(url.status ?: '')#", false, 303);
+    location("posts.cfm?type=#type#&status=#encodeForURL(url.status ?: '')#&q=#encodeForURL(url.q ?: '')##keepSort#", false, 303);
 }
 
 status = listFind("published,draft,scheduled,trash", url.status ?: "") ? url.status : "any";
-opts = { type: type, status: status, page: val(url.page ?: 1), perPage: 25, search: url.q ?: "", order: type == "page" ? "p.menu_order, p.title" : (type == "post" ? "p.updated_at DESC" : "p.menu_order, p.published_at DESC") };
+opts = { type: type, status: status, page: val(url.page ?: 1), perPage: 25, search: url.q ?: "", order: type == "page" ? "p.menu_order, p.title" : (type == "post" ? "p.updated_at DESC" : "p.menu_order, p.published_at DESC"), sort: sort, dir: dir };
 if (!ui.can("pages")) opts.authorId = me.id;
 result = app.content.listPosts(opts);
 counts = app.content.counts(type);
+listBase = "posts.cfm?type=#type#&status=#status#&q=#encodeForURL(url.q ?: '')#";
 </cfscript>
 <cfinclude template="_header.cfm">
 <cfoutput>
 <div class="toolbar">
   <nav class="filters" aria-label="Filter">
-    <a href="posts.cfm?type=#type#"<cfif status eq "any"> aria-current="true"</cfif>>All <span>#counts.all#</span></a>
-    <a href="posts.cfm?type=#type#&status=published"<cfif status eq "published"> aria-current="true"</cfif>>Published <span>#counts.published#</span></a>
-    <a href="posts.cfm?type=#type#&status=draft"<cfif status eq "draft"> aria-current="true"</cfif>>Drafts <span>#counts.draft#</span></a>
-    <cfif type eq "post"><a href="posts.cfm?type=#type#&status=scheduled"<cfif status eq "scheduled"> aria-current="true"</cfif>>Scheduled <span>#counts.scheduled#</span></a></cfif>
-    <a href="posts.cfm?type=#type#&status=trash"<cfif status eq "trash"> aria-current="true"</cfif>>Trash <span>#counts.trash#</span></a>
+    <a href="posts.cfm?type=#type##keepSort#"<cfif status eq "any"> aria-current="true"</cfif>>All <span>#counts.all#</span></a>
+    <a href="posts.cfm?type=#type#&status=published#keepSort#"<cfif status eq "published"> aria-current="true"</cfif>>Published <span>#counts.published#</span></a>
+    <a href="posts.cfm?type=#type#&status=draft#keepSort#"<cfif status eq "draft"> aria-current="true"</cfif>>Drafts <span>#counts.draft#</span></a>
+    <cfif type eq "post"><a href="posts.cfm?type=#type#&status=scheduled#keepSort#"<cfif status eq "scheduled"> aria-current="true"</cfif>>Scheduled <span>#counts.scheduled#</span></a></cfif>
+    <a href="posts.cfm?type=#type#&status=trash#keepSort#"<cfif status eq "trash"> aria-current="true"</cfif>>Trash <span>#counts.trash#</span></a>
   </nav>
-  <form class="row" method="get"><input type="hidden" name="type" value="#type#"><input type="search" name="q" value="#ui.attr(url.q ?: '')#" placeholder="Search" aria-label="Search"><button class="btn small ghost">Search</button></form>
+  <form class="row" method="get"><input type="hidden" name="type" value="#type#"><cfif len(sort)><input type="hidden" name="sort" value="#ui.attr(sort)#"><input type="hidden" name="dir" value="#dir#"></cfif><input type="search" name="q" value="#ui.attr(url.q ?: '')#" placeholder="Search" aria-label="Search"><button class="btn small ghost">Search</button></form>
   <a class="btn primary" href="edit.cfm?type=#type#">New #singular#</a>
 </div>
 <cfif arrayLen(result.items)>
 <table class="table">
-  <thead><tr><th>Title</th><th>Status</th><cfif len(listTax)><th>#ui.e(app.types.taxonomy(listTax).label)#</th></cfif><th>Reading</th><th>Date</th><th><span class="visually-hidden">Actions</span></th></tr></thead>
+  <thead><tr>#ui.sortHeader("Title", "title", sort, dir, listBase)##ui.sortHeader("Status", "status", sort, dir, listBase)#<cfif len(listTax)>#ui.sortHeader(app.types.taxonomy(listTax).label, "terms:" & listTax, sort, dir, listBase)#</cfif>#ui.sortHeader("Reading", "reading", sort, dir, listBase)##ui.sortHeader("Date", "date", sort, dir, listBase, "desc")#<th><span class="visually-hidden">Actions</span></th></tr></thead>
   <tbody>
   <cfloop array="#result.items#" item="p">
     <tr>
@@ -75,7 +81,7 @@ counts = app.content.counts(type);
   </cfloop>
   </tbody>
 </table>
-#ui.pager(val(url.page ?: 1), result.pages, "posts.cfm?type=#type#&status=#status#&q=#encodeForURL(url.q ?: '')#")#
+#ui.pager(val(url.page ?: 1), result.pages, listBase & keepSort)#
 <cfelse>
   <div class="empty-state"><p>Nothing here yet.</p><a class="btn primary" href="edit.cfm?type=#type#">Add the first #singular#</a></div>
 </cfif>

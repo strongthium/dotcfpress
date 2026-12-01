@@ -45,6 +45,54 @@ component {
 
     public string function home() { return "/"; }
 
+    /**
+     * Where a link on the site really ends up, written as the canonical address: redirects followed (an old slug, a
+     * renamed picture), /blog/<slug> to the post's own address, the trailing slash added. A link to a post not yet
+     * published goes to the address it will have. "" when the path is a file that exists, already canonical, or
+     * leads nowhere known.
+     */
+    public string function finalPath(required string path) {
+        var p = arguments.path;
+        var tail = "";
+        var at = reFind("[?##]", p);
+        if (at) { tail = mid(p, at, len(p)); p = left(p, at - 1); }
+        if (!len(p) || left(p, 1) != "/" || left(p, 2) == "//" || reFindNoCase("^/dp-admin(/|$)", p)) return "";
+        var start = p;
+        var app = variables.app;
+        for (var hop = 1; hop <= 6; hop++) {
+            var isFile = reFind("\.[A-Za-z0-9]{2,5}$", p) > 0;
+            if (isFile && fileExists(app.path(mid(p, 2, len(p))))) return p == start ? "" : p & tail;
+            var r = resolve(p, {});
+            if (r.type == "redirect") {
+                p = reReplace(r.to, "^https?://[^/]+", "");
+                at = reFind("[?##]", p);
+                if (at) { tail = mid(p, at, len(p)); p = left(p, at - 1); }
+                continue;
+            }
+            var own = "";
+            switch (r.type) {
+                case "single": case "page": case "posts": own = postUrl(r.post); break;
+                case "category": case "tag": case "taxonomy": own = termUrl(r.term); break;
+                case "typeArchive": own = "/" & app.types.get(r.postType).base & "/"; break;
+                case "home": own = "/"; break;
+                case "notfound":
+                    if (isFile) return p == start ? "" : p & tail;
+                    // A post not published yet, linked by its slug: the address it will have.
+                    var segs = listToArray(p, "/");
+                    if (!arrayLen(segs)) return "";
+                    var draft = app.content.getBySlug(segs[arrayLen(segs)]);
+                    if (isNull(local.draft) || draft.status == "trash") return p == start ? "" : p & tail;
+                    own = postPath(draft);
+                    break;
+                default: return p == start ? "" : p & tail;
+            }
+            own = reReplace(own, "^https?://[^/]+", "");
+            if (val(r.page ?: 1) > 1) own = paged(own, r.page);
+            return own == start ? "" : own & tail;
+        }
+        return "";
+    }
+
     public string function postPath(required struct post) {
         if (arguments.post.type == "page") return pagePath(arguments.post);
         if (arguments.post.type != "post") {
@@ -141,6 +189,8 @@ component {
             route.page = max(1, int(segments[arrayLen(segments)]));
             arrayDeleteAt(segments, arrayLen(segments));
             arrayDeleteAt(segments, arrayLen(segments));
+            // Page 1 is the listing's own address: /blog/page/1/ goes to /blog/.
+            if (route.page == 1) return { type: "redirect", to: link("/" & arrayToList(segments, "/") & (arrayLen(segments) ? "/" : "")), code: 301, page: 1, path: raw };
         }
 
         var n = arrayLen(segments);
@@ -200,7 +250,7 @@ component {
         if (!isNull(local.page)) {
             if (val(variables.app.options.get("site.postsPageId", 0)) == page.id && variables.app.options.get("site.homepage") == "page")
                 return { type: "posts", page: route.page, post: page, path: raw };
-            return { type: "page", page: 1, post: page, path: raw };
+            return { type: "page", page: route.page, post: page, path: raw };
         }
         var post = variables.app.content.getBySlug(segments[n], "post");
         if (!isNull(local.post) && post.status == "published" && !isFuture(post)) {
@@ -213,7 +263,29 @@ component {
 
         var redirect = variables.app.content.findRedirect(raw);
         if (!isNull(local.redirect)) return { type: "redirect", to: redirect.to_path, code: redirect.code, page: 1, path: raw };
+
+        // Something not published yet that the site already links to: "coming soon" rather than not found.
+        var upcoming = route.page == 1 ? upcomingAt(segments) : javacast("null", "");
+        if (!isNull(local.upcoming)) {
+            var at = postPath(upcoming);
+            if (lCase(at) != lCase(reReplace("/" & arrayToList(segments, "/") & "/", "/{2,}", "/", "all")))
+                return { type: "redirect", to: link(at), code: 302, page: 1, path: raw };
+            return { type: "comingSoon", upcoming: upcoming, page: 1, path: raw };
+        }
         return route;
+    }
+
+    /**
+     * A draft (or a post scheduled for later) of a public type whose slug ends the path, when a published post or page
+     * links to its address; else null. Without such a link its address stays not found.
+     */
+    private any function upcomingAt(required array segments) {
+        var app = variables.app;
+        if (!arrayLen(arguments.segments)) return javacast("null", "");
+        var p = app.content.getBySlug(arguments.segments[arrayLen(arguments.segments)]);
+        if (isNull(local.p) || !app.types.exists(p.type) || !app.types.get(p.type).public) return javacast("null", "");
+        if (p.status != "draft" && !(p.status == "published" && isFuture(p))) return javacast("null", "");
+        return arrayLen(app.content.linkingTo(postPath(p), p.id, 1)) ? p : javacast("null", "");
     }
 
     public boolean function isFuture(required struct post) {
